@@ -160,6 +160,93 @@ pub struct PhysicalPageAllocator {
 }
 
 impl PhysicalPageAllocator {
+    pub fn with_capacity(
+        region_capacity: usize,
+        allocation_capacity: usize,
+    ) -> Result<Self, MemoryError> {
+        let free_range_capacity = region_capacity
+            .checked_add(allocation_capacity)
+            .ok_or(MemoryError::OutOfMemory)?;
+
+        let mut free_ranges = Vec::new();
+
+        free_ranges
+            .try_reserve_exact(free_range_capacity)
+            .map_err(|_| MemoryError::OutOfMemory)?;
+
+        let mut allocations = Vec::new();
+
+        allocations
+            .try_reserve_exact(allocation_capacity)
+            .map_err(|_| MemoryError::OutOfMemory)?;
+
+        Ok(Self {
+            allocator_id: next_allocator_id()?,
+            next_allocation_id: 1,
+            free_ranges,
+            allocations,
+        })
+    }
+
+    pub fn initialize_from_regions(
+        &mut self,
+        regions: &mut [MemoryRegion],
+    ) -> Result<(), MemoryError> {
+        if regions.is_empty() || !self.free_ranges.is_empty() || !self.allocations.is_empty() {
+            return Err(MemoryError::InvalidMemoryMap);
+        }
+
+        if regions.len() > self.free_ranges.capacity() {
+            return Err(MemoryError::OutOfMemory);
+        }
+
+        regions.sort_unstable_by_key(|region| region.start().as_u64());
+
+        for pair in regions.windows(2) {
+            let previous_end = pair[0].end_exclusive().as_u64();
+
+            let current_start = pair[1].start().as_u64();
+
+            if current_start < previous_end {
+                return Err(MemoryError::OverlappingRegions);
+            }
+        }
+
+        for region in regions.iter() {
+            if region.kind() != MemoryRegionKind::Usable {
+                continue;
+            }
+
+            let start =
+                align_up(region.start().as_u64(), PAGE_SIZE).ok_or(MemoryError::AddressOverflow)?;
+
+            let end = align_down(region.end_exclusive().as_u64(), PAGE_SIZE);
+
+            if start >= end {
+                continue;
+            }
+
+            if let Some(previous) = self.free_ranges.last_mut() {
+                if previous.end == start {
+                    previous.end = end;
+                    continue;
+                }
+            }
+
+            if self.free_ranges.len() == self.free_ranges.capacity() {
+                return Err(MemoryError::OutOfMemory);
+            }
+
+            self.free_ranges.push(FreeRange { start, end });
+        }
+
+        if self.free_ranges.is_empty() {
+            return Err(MemoryError::NoUsableMemory);
+        }
+
+        Ok(())
+    }
+
     pub fn new(regions: &[MemoryRegion]) -> Result<Self, MemoryError> {
         if regions.is_empty() {
             return Err(MemoryError::InvalidMemoryMap);

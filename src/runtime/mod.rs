@@ -1,13 +1,17 @@
 use alloc::{format, string::String, vec::Vec};
 
-use core::{cell::RefCell, fmt::Write};
+use core::{cell::RefCell, fmt::Write, ptr::NonNull};
 
 use uefi::{Status, boot, helpers, proto::console::text::Input, system};
 
+use uefi::mem::memory_map::MemoryMap as UefiMemoryMap;
+
 use crate::{
     boot::{
-        BootConfig, BootManager, BootParams, BootParamsBuilder, BootTarget, KernelCommandLine,
-        LinuxKernelImage, LinuxNativeTarget, StorageManager,
+        BootConfig, BootManager, BootParams, BootParamsBuilder, BootTarget, InitrdPlacement,
+        KernelCommandLine, KernelPlacement, LinuxKernelImage, LinuxNativeTarget, MemoryRegion,
+        MemoryRegionKind, PAGE_SIZE, PhysicalAddress, PhysicalPageAllocator, SetupHeader,
+        StorageManager,
     },
     firmware,
     graphics::{Color, FrameBuffer, Rect, Renderer},
@@ -235,9 +239,30 @@ fn update_footer_text(ui: &mut BootUi, text: &str) -> Result<bool, Status> {
 
 fn inspect_native_kernel(storage: &mut StorageManager, target: &LinuxNativeTarget) -> String {
     const MAX_KERNEL_SIZE: usize = 128 * 1024 * 1024;
+    const MAX_INITRD_SIZE: usize = 512 * 1024 * 1024;
 
-    let path = target.kernel_path().as_str();
+    let kernel_path = target.kernel_path().as_str();
 
+    let kernel_bytes =
+        match read_unique_storage_file(storage, kernel_path, MAX_KERNEL_SIZE, "Kernel") {
+            Ok(bytes) => bytes,
+            Err(error) => return error,
+        };
+
+    let initrd_bytes = match read_initrd_bundle(storage, target, MAX_INITRD_SIZE) {
+        Ok(bytes) => bytes,
+        Err(error) => return error,
+    };
+
+    stage_native_kernel_in_uefi_memory(&kernel_bytes, &initrd_bytes, target.command_line())
+}
+
+fn read_unique_storage_file(
+    storage: &mut StorageManager,
+    path: &str,
+    max_size: usize,
+    label: &str,
+) -> Result<Vec<u8>, String> {
     let mut matching_volume = None;
     let mut scan_error = None;
 
@@ -249,19 +274,21 @@ fn inspect_native_kernel(storage: &mut StorageManager, target: &LinuxNativeTarge
                 }
 
                 if metadata.size() == 0 {
-                    return String::from("Kernel image is empty.");
+                    return Err(format!("{} image is empty.", label));
+                }
+
+                if metadata.size() > max_size as u64 {
+                    return Err(format!("{} image is too large.", label));
                 }
 
                 if matching_volume.is_some() {
-                    return String::from("Kernel path is ambiguous.");
+                    return Err(format!("{} path is ambiguous.", label));
                 }
 
                 matching_volume = Some(index);
             }
 
-            Err(error) if error.status() == Status::NOT_FOUND => {
-                continue;
-            }
+            Err(error) if error.status() == Status::NOT_FOUND => {}
 
             Err(error) => {
                 scan_error.get_or_insert(error.status());
@@ -270,79 +297,328 @@ fn inspect_native_kernel(storage: &mut StorageManager, target: &LinuxNativeTarge
     }
 
     if let Some(status) = scan_error {
-        return format!("Kernel discovery failed: {:?}", status,);
+        return Err(format!("{} discovery failed: {:?}", label, status,));
     }
 
     let Some(volume_index) = matching_volume else {
-        return format!("Kernel not found: {}", path,);
+        return Err(format!("{} not found: {}", label, path));
     };
 
     let Some(volume) = storage.volume_mut(volume_index) else {
-        return String::from("Invalid storage volume.");
+        return Err(String::from("Invalid storage volume."));
     };
 
-    let kernel_bytes = match volume.read_file(path, MAX_KERNEL_SIZE) {
-        Ok(bytes) => bytes,
-
-        Err(error) => {
-            return format!("Kernel read failed: {:?}", error.status(),);
-        }
-    };
-
-    inspect_native_kernel_image(&kernel_bytes, target.command_line())
+    volume
+        .read_file(path, max_size)
+        .map_err(|error| format!("{} read failed: {:?}", label, error.status()))
 }
 
-fn inspect_native_kernel_image(kernel_bytes: &[u8], command_line_value: &str) -> String {
+fn read_initrd_bundle(
+    storage: &mut StorageManager,
+    target: &LinuxNativeTarget,
+    max_total_size: usize,
+) -> Result<Vec<u8>, String> {
+    let mut result = Vec::new();
+
+    for path in target.initrd_paths() {
+        let part = read_unique_storage_file(storage, path.as_str(), max_total_size, "Initrd")?;
+
+        let new_size = result
+            .len()
+            .checked_add(part.len())
+            .ok_or_else(|| String::from("Initrd size overflow."))?;
+
+        if new_size > max_total_size {
+            return Err(String::from("Combined initrd is too large."));
+        }
+
+        result
+            .try_reserve(part.len())
+            .map_err(|_| String::from("Not enough memory for initrd buffer."))?;
+
+        result.extend_from_slice(&part);
+    }
+
+    Ok(result)
+}
+
+struct NativeBootPreparation {
+    kernel: KernelPlacement,
+    initrd: Option<InitrdPlacement>,
+    boot_params: BootParams,
+    command_line_size: usize,
+}
+
+fn prepare_native_boot(
+    kernel_bytes: &[u8],
+    initrd_bytes: &[u8],
+    header: &SetupHeader,
+    command_line: &KernelCommandLine,
+    allocator: &mut PhysicalPageAllocator,
+) -> Result<NativeBootPreparation, String> {
+    let kernel = KernelPlacement::allocate(kernel_bytes, header, allocator)
+        .map_err(|error| format!("Kernel placement failed: {:?}", error))?;
+
+    let initrd = if initrd_bytes.is_empty() {
+        None
+    } else {
+        Some(
+            InitrdPlacement::allocate(initrd_bytes, header, allocator)
+                .map_err(|error| format!("Initrd placement failed: {:?}", error))?,
+        )
+    };
+
+    let mut builder = BootParamsBuilder::new(kernel_bytes, header)
+        .map_err(|error| format!("Boot Params initialization failed: {:?}", error))?;
+
+    builder
+        .set_kernel_placement(kernel.load_address(), kernel.alignment() as u32)
+        .map_err(|error| format!("Kernel Boot Params failed: {:?}", error))?;
+
+    match initrd.as_ref() {
+        Some(initrd) => {
+            builder
+                .set_initrd(initrd.address(), initrd.image_size() as u64)
+                .map_err(|error| format!("Initrd Boot Params failed: {:?}", error))?;
+        }
+
+        None => {
+            builder
+                .set_initrd(PhysicalAddress::NULL, 0)
+                .map_err(|error| format!("Empty initrd setup failed: {:?}", error))?;
+        }
+    }
+
+    let boot_params = builder.build();
+
+    if boot_params.sentinel() != 0 || boot_params.boot_signature() != 0xAA55 {
+        return Err(String::from("Boot Params validation failed."));
+    }
+
+    if let Some(initrd) = initrd.as_ref() {
+        if boot_params.initrd_address() != initrd.address()
+            || boot_params.initrd_size() != initrd.image_size() as u64
+        {
+            return Err(String::from("Initrd Boot Params mismatch."));
+        }
+    }
+
+    Ok(NativeBootPreparation {
+        kernel,
+        initrd,
+        boot_params,
+        command_line_size: command_line.len(),
+    })
+}
+
+struct UefiPageBuffer {
+    pointer: NonNull<u8>,
+    page_count: usize,
+    byte_len: usize,
+}
+
+impl UefiPageBuffer {
+    fn allocate_at(address: PhysicalAddress, page_count: u64) -> Result<Self, Status> {
+        let page_count = usize::try_from(page_count).map_err(|_| Status::OUT_OF_RESOURCES)?;
+
+        let byte_len = page_count
+            .checked_mul(PAGE_SIZE as usize)
+            .ok_or(Status::OUT_OF_RESOURCES)?;
+
+        let pointer = boot::allocate_pages(
+            boot::AllocateType::Address(address.as_u64()),
+            boot::MemoryType::LOADER_DATA,
+            page_count,
+        )
+        .map_err(|error| error.status())?;
+
+        if pointer.as_ptr() as u64 != address.as_u64() {
+            let _ = unsafe { boot::free_pages(pointer, page_count) };
+
+            return Err(Status::ABORTED);
+        }
+
+        Ok(Self {
+            pointer,
+            page_count,
+            byte_len,
+        })
+    }
+
+    fn as_mut_slice(&mut self) -> &mut [u8] {
+        unsafe { core::slice::from_raw_parts_mut(self.pointer.as_ptr(), self.byte_len) }
+    }
+}
+
+impl Drop for UefiPageBuffer {
+    fn drop(&mut self) {
+        let _ = unsafe { boot::free_pages(self.pointer, self.page_count) };
+    }
+}
+
+fn stage_native_kernel_in_uefi_memory(
+    kernel_bytes: &[u8],
+    initrd_bytes: &[u8],
+    command_line_value: &str,
+) -> String {
+    const MAX_MEMORY_DESCRIPTORS: usize = 1024;
+    const MAX_PHYSICAL_ALLOCATIONS: usize = 2;
+
     let image = match LinuxKernelImage::parse(kernel_bytes) {
         Ok(image) => image,
-
         Err(error) => {
-            return format!("Kernel parse failed: {:?}", error,);
+            return format!("Kernel parse failed: {:?}", error);
         }
     };
 
     if let Err(error) = image.validate_native_x86_64() {
-        return format!("Unsupported Linux Kernel: {:?}", error,);
+        return format!("Unsupported Linux kernel: {:?}", error);
     }
 
     let header = image.header();
-    let version = header.protocol_version();
 
     let command_line = match KernelCommandLine::new(command_line_value, header) {
         Ok(command_line) => command_line,
-
         Err(error) => {
-            return format!("Command line validation failed: {:?}", error,);
+            return format!("Command line validation failed: {:?}", error);
         }
     };
 
-    let boot_params = match BootParamsBuilder::new(kernel_bytes, header) {
-        Ok(builder) => builder.build(),
+    let mut memory_regions = Vec::new();
 
+    if memory_regions
+        .try_reserve_exact(MAX_MEMORY_DESCRIPTORS)
+        .is_err()
+    {
+        return String::from("Cannot reserve memory map buffer.");
+    }
+
+    let mut allocator = match PhysicalPageAllocator::with_capacity(
+        MAX_MEMORY_DESCRIPTORS,
+        MAX_PHYSICAL_ALLOCATIONS,
+    ) {
+        Ok(allocator) => allocator,
         Err(error) => {
-            return format!("Boot Params initialization failed: {:?}", error,);
+            return format!("Physical allocator init failed: {:?}", error);
         }
     };
 
-    if boot_params.sentinel() != 0 {
-        return String::from("Boot Params sentinel is invalid.");
+    let memory_map = match boot::memory_map(boot::MemoryType::LOADER_DATA) {
+        Ok(memory_map) => memory_map,
+        Err(error) => {
+            return format!("UEFI memory map failed: {:?}", error.status(),);
+        }
+    };
+
+    let descriptor_count = memory_map.len();
+
+    if descriptor_count > MAX_MEMORY_DESCRIPTORS {
+        return format!(
+            "UEFI memory map has too many descriptors: {}",
+            descriptor_count,
+        );
     }
 
-    if boot_params.boot_signature() != 0xAA55 {
-        return String::from("Boot Params header signature mismatch.");
+    for descriptor in memory_map.entries() {
+        if descriptor.page_count == 0 {
+            continue;
+        }
+
+        let Some(length) = descriptor.page_count.checked_mul(PAGE_SIZE) else {
+            return String::from("UEFI memory descriptor overflow.");
+        };
+
+        if memory_regions.len() == memory_regions.capacity() {
+            return String::from("UEFI memory map buffer exhausted.");
+        }
+
+        let kind = if descriptor.ty == boot::MemoryType::CONVENTIONAL {
+            MemoryRegionKind::Usable
+        } else {
+            MemoryRegionKind::Reserved
+        };
+
+        let region =
+            match MemoryRegion::new(PhysicalAddress::new(descriptor.phys_start), length, kind) {
+                Ok(region) => region,
+                Err(error) => {
+                    return format!("Invalid UEFI memory region: {:?}", error);
+                }
+            };
+
+        memory_regions.push(region);
     }
 
-    if boot_params.protocol_version() != version.raw() {
-        return String::from("Boot Params protocol version mismatch.");
+    if let Err(error) = allocator.initialize_from_regions(&mut memory_regions) {
+        return format!("Physical memory map rejected: {:?}", error);
     }
+    let prepared = match prepare_native_boot(
+        kernel_bytes,
+        initrd_bytes,
+        header,
+        &command_line,
+        &mut allocator,
+    ) {
+        Ok(prepared) => prepared,
+        Err(error) => return error,
+    };
+
+    let mut kernel_pages = match UefiPageBuffer::allocate_at(
+        prepared.kernel.load_address(),
+        prepared.kernel.page_count(),
+    ) {
+        Ok(pages) => pages,
+        Err(status) => {
+            return format!("UEFI kernel page allocation failed: {:?}", status,);
+        }
+    };
+
+    let mut initrd_pages = match prepared.initrd.as_ref() {
+        Some(initrd) => match UefiPageBuffer::allocate_at(initrd.address(), initrd.page_count()) {
+            Ok(pages) => Some(pages),
+            Err(status) => {
+                return format!("UEFI initrd page allocation failed: {:?}", status,);
+            }
+        },
+
+        None => None,
+    };
+
+    if let Err(error) = prepared
+        .kernel
+        .copy_into(kernel_bytes, kernel_pages.as_mut_slice())
+    {
+        return format!("Kernel physical copy failed: {:?}", error);
+    }
+
+    if let (Some(initrd), Some(pages)) = (prepared.initrd.as_ref(), initrd_pages.as_mut()) {
+        if let Err(error) = initrd.copy_into(initrd_bytes, pages.as_mut_slice()) {
+            return format!("Initrd physical copy failed: {:?}", error);
+        }
+    }
+
+    let kernel_address = prepared.kernel.load_address().as_u64();
+
+    let initrd_address = prepared
+        .initrd
+        .as_ref()
+        .map(|initrd| initrd.address().as_u64())
+        .unwrap_or(0);
+
+    let initrd_size = prepared
+        .initrd
+        .as_ref()
+        .map(|initrd| initrd.image_size())
+        .unwrap_or(0);
+
+    let kernel_size = prepared.kernel.allocation_size();
+
+    drop(initrd_pages);
+    drop(kernel_pages);
 
     format!(
-        "KERNEL OK: BZIMAGE X64 P{}.{} {:?} | BP={} CMD={} E820=PENDING",
-        version.major(),
-        version.minor(),
-        image.payload_format(),
-        BootParams::SIZE,
-        command_line.len(),
+        "PHYS STAGE OK K={:#x} I={:#x} INITRD={}B KALLOC={}B MAP={}",
+        kernel_address, initrd_address, initrd_size, kernel_size, descriptor_count,
     )
 }
 
@@ -737,5 +1013,93 @@ mod tests {
         assert!(destination[1024..].iter().all(|byte| *byte == 0),);
 
         assert_eq!(allocator.allocation_count(), 1,);
+    }
+
+    #[test]
+    fn runtime_kernel_and_initrd_placement_integrates_allocator_and_zero_page() {
+        let kernel_bytes = make_kernel(2047);
+        let initrd_bytes = vec![0x5A; 5001];
+
+        let image = LinuxKernelImage::parse(&kernel_bytes).unwrap();
+        image.validate_native_x86_64().unwrap();
+
+        let header = image.header();
+
+        let command_line = KernelCommandLine::new("quiet", header).unwrap();
+
+        let mut regions = vec![
+            MemoryRegion::new(
+                PhysicalAddress::new(0x1000000),
+                0x4000000,
+                MemoryRegionKind::Usable,
+            )
+            .unwrap(),
+        ];
+
+        let mut allocator = PhysicalPageAllocator::with_capacity(8, 2).unwrap();
+
+        allocator.initialize_from_regions(&mut regions).unwrap();
+
+        let prepared = prepare_native_boot(
+            &kernel_bytes,
+            &initrd_bytes,
+            header,
+            &command_line,
+            &mut allocator,
+        )
+        .unwrap();
+
+        assert_eq!(prepared.kernel.load_address().as_u64(), 0x2000000,);
+
+        let initrd = prepared.initrd.as_ref().unwrap();
+
+        assert_eq!(prepared.boot_params.initrd_address(), initrd.address(),);
+
+        assert_eq!(
+            prepared.boot_params.initrd_size(),
+            initrd_bytes.len() as u64,
+        );
+
+        assert_eq!(
+            prepared.boot_params.code32_start(),
+            prepared.kernel.load_address().low32(),
+        );
+
+        assert_eq!(
+            prepared.boot_params.kernel_alignment(),
+            prepared.kernel.alignment() as u32,
+        );
+
+        assert_eq!(prepared.command_line_size, command_line.len(),);
+
+        let mut kernel_destination = vec![0xAA; prepared.kernel.allocation_size() as usize];
+
+        prepared
+            .kernel
+            .copy_into(&kernel_bytes, &mut kernel_destination)
+            .unwrap();
+
+        assert_eq!(&kernel_destination[..1024], &kernel_bytes[1024..2048],);
+
+        assert!(kernel_destination[1024..].iter().all(|byte| *byte == 0));
+
+        let mut initrd_destination = vec![0xAA; initrd.allocation_size() as usize];
+
+        initrd
+            .copy_into(&initrd_bytes, &mut initrd_destination)
+            .unwrap();
+
+        assert_eq!(
+            &initrd_destination[..initrd_bytes.len()],
+            initrd_bytes.as_slice(),
+        );
+
+        assert!(
+            initrd_destination[initrd_bytes.len()..]
+                .iter()
+                .all(|byte| *byte == 0)
+        );
+
+        assert_eq!(allocator.allocation_count(), 2);
     }
 }

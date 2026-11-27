@@ -1,6 +1,6 @@
 use super::style::Style;
 
-pub const ELEMENT_TEXT_CAPACITY: usize = 96;
+pub const ELEMENT_TEXT_CAPACITY: usize = 256;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ElementKind {
