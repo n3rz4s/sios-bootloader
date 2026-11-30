@@ -25,10 +25,11 @@ pub use storage::{
 pub use efi::{EfiLoadError, EfiLoadResult, EfiLoadStage, chainload};
 
 pub use x86_64::linux::{
-    BootParams, BootParamsBuilder, BootParamsError, BootProtocolVersion, E820Entry, E820MemoryType,
-    EfiBootInfo, InitrdPlacement, InitrdPlacementError, KernelCommandLine, KernelCommandLineError,
-    KernelImageError, KernelPayloadFormat, KernelPlacement, KernelPlacementError, LinuxImageKind,
-    LinuxKernelImage, SecureBootMode, SetupHeader,
+    BootParams, BootParamsBuilder, BootParamsError, BootProtocolVersion, E820Entry, E820Map,
+    E820MapError, E820MemoryType, EfiBootInfo, InitrdPlacement, InitrdPlacementError,
+    KernelCommandLine, KernelCommandLineError, KernelImageError, KernelPayloadFormat,
+    KernelPlacement, KernelPlacementError, LinuxImageKind, LinuxKernelImage, SecureBootMode,
+    SetupHeader,
 };
 
 pub use x86_64::PhysicalAddress;
@@ -36,4 +37,8 @@ pub use x86_64::PhysicalAddress;
 pub use x86_64::memory::{
     AllocationRequest, AllocationStrategy, MemoryError, MemoryRegion, MemoryRegionKind, PAGE_SIZE,
     PhysicalPageAllocator, PhysicalRange,
+};
+
+pub use x86_64::uefi::{
+    UefiMemoryMapError, UefiMemoryMapSnapshot, UefiMemoryRegion, UefiMemoryType,
 };
