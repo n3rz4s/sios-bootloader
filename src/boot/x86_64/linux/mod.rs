@@ -1,5 +1,6 @@
 pub mod boot_params;
 pub mod command_line;
+pub mod e820;
 pub mod error;
 pub mod header;
 pub mod image;
@@ -25,3 +26,5 @@ pub use header::{
 pub use image::{KernelPayloadFormat, LinuxKernelImage};
 
 pub use protocol::{E820MemoryType, SecureBootMode};
+
+pub use e820::{E820Map, E820MapError};

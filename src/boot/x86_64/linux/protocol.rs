@@ -61,6 +61,8 @@ pub enum E820MemoryType {
     PersistentMemory = 7,
 
     ReservedKernel = 128,
+
+    SoftReserved = 0xEFFF_FFFF,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

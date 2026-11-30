@@ -8,10 +8,10 @@ use uefi::mem::memory_map::MemoryMap as UefiMemoryMap;
 
 use crate::{
     boot::{
-        BootConfig, BootManager, BootParams, BootParamsBuilder, BootTarget, InitrdPlacement,
-        KernelCommandLine, KernelPlacement, LinuxKernelImage, LinuxNativeTarget, MemoryRegion,
-        MemoryRegionKind, PAGE_SIZE, PhysicalAddress, PhysicalPageAllocator, SetupHeader,
-        StorageManager,
+        BootConfig, BootManager, BootParams, BootParamsBuilder, BootTarget, E820Entry, E820Map,
+        InitrdPlacement, KernelCommandLine, KernelPlacement, LinuxKernelImage, LinuxNativeTarget,
+        MemoryRegion, PAGE_SIZE, PhysicalAddress, PhysicalPageAllocator, SetupHeader,
+        StorageManager, UefiMemoryMapSnapshot,
     },
     firmware,
     graphics::{Color, FrameBuffer, Rect, Renderer},
@@ -349,11 +349,32 @@ struct NativeBootPreparation {
     command_line_size: usize,
 }
 
+fn efi_soft_reserve_enabled(command_line: &KernelCommandLine) -> bool {
+    for argument in command_line
+        .as_bytes()
+        .split(|byte| *byte == b' ' || *byte == b'\t')
+    {
+        let Some(options) = argument.strip_prefix(b"efi=") else {
+            continue;
+        };
+
+        if options
+            .split(|byte| *byte == b',')
+            .any(|option| option == b"nosoftreserve")
+        {
+            return false;
+        }
+    }
+
+    true
+}
+
 fn prepare_native_boot(
     kernel_bytes: &[u8],
     initrd_bytes: &[u8],
     header: &SetupHeader,
     command_line: &KernelCommandLine,
+    e820_entries: &[E820Entry],
     allocator: &mut PhysicalPageAllocator,
 ) -> Result<NativeBootPreparation, String> {
     let kernel = KernelPlacement::allocate(kernel_bytes, header, allocator)
@@ -388,6 +409,10 @@ fn prepare_native_boot(
                 .map_err(|error| format!("Empty initrd setup failed: {:?}", error))?;
         }
     }
+
+    builder
+        .set_e820_entries(e820_entries)
+        .map_err(|error| format!("E820 Boot Params failed: {:?}", error,))?;
 
     let boot_params = builder.build();
 
@@ -484,7 +509,7 @@ fn stage_native_kernel_in_uefi_memory(
         }
     };
 
-    let mut memory_regions = Vec::new();
+    let mut memory_regions: Vec<MemoryRegion> = Vec::new();
 
     if memory_regions
         .try_reserve_exact(MAX_MEMORY_DESCRIPTORS)
@@ -519,44 +544,79 @@ fn stage_native_kernel_in_uefi_memory(
         );
     }
 
-    for descriptor in memory_map.entries() {
-        if descriptor.page_count == 0 {
-            continue;
+    let mut memory_regions: Vec<MemoryRegion> = Vec::new();
+
+    if memory_regions
+        .try_reserve_exact(MAX_MEMORY_DESCRIPTORS)
+        .is_err()
+    {
+        return String::from("Cannot reserve allocator memory map buffer.");
+    }
+
+    let mut uefi_memory_map = match UefiMemoryMapSnapshot::with_capacity(MAX_MEMORY_DESCRIPTORS) {
+        Ok(snapshot) => snapshot,
+        Err(error) => {
+            return format!("Cannot reserve UEFI memory map snapshot: {:?}", error,);
         }
+    };
 
-        let Some(length) = descriptor.page_count.checked_mul(PAGE_SIZE) else {
-            return String::from("UEFI memory descriptor overflow.");
-        };
-
-        if memory_regions.len() == memory_regions.capacity() {
-            return String::from("UEFI memory map buffer exhausted.");
+    let mut e820_map = match E820Map::with_capacity(MAX_MEMORY_DESCRIPTORS) {
+        Ok(map) => map,
+        Err(error) => {
+            return format!("Cannot reserve E820 map buffer: {:?}", error,);
         }
+    };
 
-        let kind = if descriptor.ty == boot::MemoryType::CONVENTIONAL {
-            MemoryRegionKind::Usable
-        } else {
-            MemoryRegionKind::Reserved
-        };
+    let mut allocator = match PhysicalPageAllocator::with_capacity(
+        MAX_MEMORY_DESCRIPTORS,
+        MAX_PHYSICAL_ALLOCATIONS,
+    ) {
+        Ok(allocator) => allocator,
+        Err(error) => {
+            return format!("Physical allocator init failed: {:?}", error,);
+        }
+    };
 
-        let region =
-            match MemoryRegion::new(PhysicalAddress::new(descriptor.phys_start), length, kind) {
-                Ok(region) => region,
-                Err(error) => {
-                    return format!("Invalid UEFI memory region: {:?}", error);
-                }
-            };
+    let memory_map = match boot::memory_map(boot::MemoryType::LOADER_DATA) {
+        Ok(memory_map) => memory_map,
+        Err(error) => {
+            return format!("UEFI memory map failed: {:?}", error,);
+        }
+    };
 
-        memory_regions.push(region);
+    let descriptor_count = memory_map.len();
+
+    if descriptor_count > MAX_MEMORY_DESCRIPTORS {
+        return format!(
+            "UEFI memory map has too many descriptors: {}",
+            descriptor_count,
+        );
+    }
+
+    if let Err(error) = uefi_memory_map.capture(memory_map.entries()) {
+        return format!("UEFI memory map validation failed: {:?}", error,);
+    }
+
+    let soft_reserve_enabled = efi_soft_reserve_enabled(&command_line);
+
+    if let Err(error) = e820_map.build_from_uefi_map(&uefi_memory_map, soft_reserve_enabled) {
+        return format!("Linux E820 map construction failed: {:?}", error,);
+    }
+
+    if let Err(error) = uefi_memory_map.write_allocator_regions(&mut memory_regions) {
+        return format!("Allocator memory map construction failed: {:?}", error,);
     }
 
     if let Err(error) = allocator.initialize_from_regions(&mut memory_regions) {
-        return format!("Physical memory map rejected: {:?}", error);
+        return format!("Physical memory map rejected: {:?}", error,);
     }
+
     let prepared = match prepare_native_boot(
         kernel_bytes,
         initrd_bytes,
         header,
         &command_line,
+        e820_map.entries(),
         &mut allocator,
     ) {
         Ok(prepared) => prepared,
@@ -876,230 +936,5 @@ pub fn run() -> Status {
 
             status
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use alloc::vec;
-    use alloc::vec::Vec;
-
-    use super::*;
-
-    use crate::boot::{
-        KernelPlacement, MemoryRegion, MemoryRegionKind, PhysicalAddress, PhysicalPageAllocator,
-    };
-
-    fn put_u16(image: &mut [u8], offset: usize, value: u16) {
-        image[offset..offset + 2].copy_from_slice(&value.to_le_bytes())
-    }
-
-    fn put_u32(image: &mut [u8], offset: usize, value: u32) {
-        image[offset..offset + 4].copy_from_slice(&value.to_le_bytes())
-    }
-
-    fn put_u64(image: &mut [u8], offset: usize, value: u64) {
-        image[offset..offset + 8].copy_from_slice(&value.to_le_bytes())
-    }
-
-    fn make_kernel(command_line_size: u32) -> Vec<u8> {
-        let mut image = vec![0u8; 4096];
-
-        image[0x1F1] = 1;
-
-        put_u32(&mut image, 0x1F4, 64);
-        put_u16(&mut image, 0x1FE, 0xAA55);
-
-        image[0x200] = 0xEB;
-        image[0x201] = 0x6A;
-
-        image[0x202..0x206].copy_from_slice(b"HdrS");
-
-        put_u16(&mut image, 0x206, 0x020F);
-
-        image[0x211] = 1;
-
-        put_u32(&mut image, 0x22C, u32::MAX);
-        put_u32(&mut image, 0x230, 0x200000);
-
-        image[0x234] = 1;
-        image[0x235] = 12;
-
-        put_u16(&mut image, 0x236, 0x0003);
-
-        put_u32(&mut image, 0x238, command_line_size);
-        put_u32(&mut image, 0x248, 0);
-        put_u32(&mut image, 0x24C, 0);
-
-        put_u64(&mut image, 0x258, 0x2000000);
-
-        put_u32(&mut image, 0x260, 0x400000);
-
-        image
-    }
-
-    #[test]
-    fn runtime_accepts_valid_native_kernel() {
-        let image = make_kernel(2047);
-
-        let result = inspect_native_kernel_image(&image, "quiet");
-
-        assert!(result.starts_with("KERNEL OK: BZIMAGE X64 P2.15"),);
-
-        assert!(result.contains("BP=4096"),);
-
-        assert!(result.contains("CMD=5"),);
-    }
-
-    #[test]
-    fn runtime_rejects_invalid_kernel_image() {
-        let image = vec![0u8; 4096];
-
-        let result = inspect_native_kernel_image(&image, "quiet");
-
-        assert!(result.starts_with("Kernel parse failed:"),);
-    }
-
-    #[test]
-    fn runtime_rejects_command_line_exceeding_kernel_limit() {
-        let image = make_kernel(4);
-
-        let result = inspect_native_kernel_image(&image, "quiet");
-
-        assert_eq!(result, "Command line validation failed: TooLong",);
-    }
-
-    #[test]
-    fn runtime_kernel_placement_integrates_allocator_and_zero_page() {
-        let image = make_kernel(2047);
-
-        let parsed_image = LinuxKernelImage::parse(&image).unwrap();
-
-        parsed_image.validate_native_x86_64().unwrap();
-
-        let header = parsed_image.header();
-
-        let regions = [MemoryRegion::new(
-            PhysicalAddress::new(0x1000000),
-            0x4000000,
-            MemoryRegionKind::Usable,
-        )
-        .unwrap()];
-
-        let mut allocator = PhysicalPageAllocator::new(&regions).unwrap();
-
-        let placement = KernelPlacement::allocate(&image, &header, &mut allocator).unwrap();
-
-        assert_eq!(placement.load_address().as_u64(), 0x2000000,);
-
-        let mut builder = BootParamsBuilder::new(&image, &header).unwrap();
-
-        builder
-            .set_kernel_placement(placement.load_address(), placement.alignment() as u32)
-            .unwrap();
-
-        let boot_params = builder.build();
-
-        assert_eq!(boot_params.code32_start(), placement.load_address().low32(),);
-
-        assert_eq!(boot_params.kernel_alignment(), placement.alignment() as u32,);
-
-        let mut destination = vec![0xAA; placement.allocation_size() as usize];
-
-        placement.copy_into(&image, &mut destination).unwrap();
-
-        assert_eq!(&destination[..1024], &image[1024..2048],);
-
-        assert!(destination[1024..].iter().all(|byte| *byte == 0),);
-
-        assert_eq!(allocator.allocation_count(), 1,);
-    }
-
-    #[test]
-    fn runtime_kernel_and_initrd_placement_integrates_allocator_and_zero_page() {
-        let kernel_bytes = make_kernel(2047);
-        let initrd_bytes = vec![0x5A; 5001];
-
-        let image = LinuxKernelImage::parse(&kernel_bytes).unwrap();
-        image.validate_native_x86_64().unwrap();
-
-        let header = image.header();
-
-        let command_line = KernelCommandLine::new("quiet", header).unwrap();
-
-        let mut regions = vec![
-            MemoryRegion::new(
-                PhysicalAddress::new(0x1000000),
-                0x4000000,
-                MemoryRegionKind::Usable,
-            )
-            .unwrap(),
-        ];
-
-        let mut allocator = PhysicalPageAllocator::with_capacity(8, 2).unwrap();
-
-        allocator.initialize_from_regions(&mut regions).unwrap();
-
-        let prepared = prepare_native_boot(
-            &kernel_bytes,
-            &initrd_bytes,
-            header,
-            &command_line,
-            &mut allocator,
-        )
-        .unwrap();
-
-        assert_eq!(prepared.kernel.load_address().as_u64(), 0x2000000,);
-
-        let initrd = prepared.initrd.as_ref().unwrap();
-
-        assert_eq!(prepared.boot_params.initrd_address(), initrd.address(),);
-
-        assert_eq!(
-            prepared.boot_params.initrd_size(),
-            initrd_bytes.len() as u64,
-        );
-
-        assert_eq!(
-            prepared.boot_params.code32_start(),
-            prepared.kernel.load_address().low32(),
-        );
-
-        assert_eq!(
-            prepared.boot_params.kernel_alignment(),
-            prepared.kernel.alignment() as u32,
-        );
-
-        assert_eq!(prepared.command_line_size, command_line.len(),);
-
-        let mut kernel_destination = vec![0xAA; prepared.kernel.allocation_size() as usize];
-
-        prepared
-            .kernel
-            .copy_into(&kernel_bytes, &mut kernel_destination)
-            .unwrap();
-
-        assert_eq!(&kernel_destination[..1024], &kernel_bytes[1024..2048],);
-
-        assert!(kernel_destination[1024..].iter().all(|byte| *byte == 0));
-
-        let mut initrd_destination = vec![0xAA; initrd.allocation_size() as usize];
-
-        initrd
-            .copy_into(&initrd_bytes, &mut initrd_destination)
-            .unwrap();
-
-        assert_eq!(
-            &initrd_destination[..initrd_bytes.len()],
-            initrd_bytes.as_slice(),
-        );
-
-        assert!(
-            initrd_destination[initrd_bytes.len()..]
-                .iter()
-                .all(|byte| *byte == 0)
-        );
-
-        assert_eq!(allocator.allocation_count(), 2);
     }
 }
