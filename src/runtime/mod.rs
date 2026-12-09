@@ -238,24 +238,39 @@ fn update_footer_text(ui: &mut BootUi, text: &str) -> Result<bool, Status> {
     Ok(true)
 }
 
-fn inspect_native_kernel(storage: &mut StorageManager, target: &LinuxNativeTarget) -> String {
+struct NativeBootRequest {
+    kernel_bytes: Vec<u8>,
+    initrd_bytes: Vec<u8>,
+    command_line: String,
+}
+
+fn load_native_boot_request(
+    storage: &mut StorageManager,
+    target: &LinuxNativeTarget,
+) -> Result<NativeBootRequest, String> {
     const MAX_KERNEL_SIZE: usize = 128 * 1024 * 1024;
     const MAX_INITRD_SIZE: usize = 512 * 1024 * 1024;
 
     let kernel_path = target.kernel_path().as_str();
 
-    let kernel_bytes =
-        match read_unique_storage_file(storage, kernel_path, MAX_KERNEL_SIZE, "Kernel") {
-            Ok(bytes) => bytes,
-            Err(error) => return error,
-        };
+    let kernel_bytes = read_unique_storage_file(
+        storage,
+        kernel_path,
+        MAX_KERNEL_SIZE,
+        "Kernel",
+    )?;
 
-    let initrd_bytes = match read_initrd_bundle(storage, target, MAX_INITRD_SIZE) {
-        Ok(bytes) => bytes,
-        Err(error) => return error,
-    };
+    let initrd_bytes = read_initrd_bundle(
+        storage,
+        target,
+        MAX_INITRD_SIZE,
+    )?;
 
-    stage_native_kernel_in_uefi_memory(&kernel_bytes, &initrd_bytes, target.command_line())
+    Ok(NativeBootRequest {
+        kernel_bytes,
+        initrd_bytes,
+        command_line: String::from(target.command_line()),
+    })
 }
 
 fn read_unique_storage_file(
@@ -368,6 +383,136 @@ fn efi_soft_reserve_enabled(command_line: &KernelCommandLine) -> bool {
     }
 
     true
+}
+
+fn efi_soft_reserve_enabled_from_str(
+    command_line: &str,
+) -> bool {
+    for argument in command_line.split_ascii_whitespace() {
+        let Some(options) = argument.strip_prefix("efi=") else {
+            continue;
+        };
+
+        if options
+            .split(',')
+            .any(|option| option == "nosoftreserve")
+        {
+            return false;
+        }
+    }
+    
+    true
+}
+
+fn __sios_x86_64_exit_boot_services_stage(
+    request: NativeBootRequest,
+) -> Status {
+    const FINAL_MAP_CAPACITY: usize = 4096;
+
+    let soft_reserve_enabled = 
+        efi_soft_reserve_enabled_from_str(
+            &request.command_line,
+        );
+
+    let mut final_memory_map = match UefiMemoryMapSnapshot::with_capacity(
+        FINAL_MAP_CAPACITY,
+    ) {
+        Ok(snapshot) => snapshot,
+
+        Err(error) => {
+            report_error(
+                &format!(
+                    "Final EFI memory map reservation failed: {:?}",
+                    error,
+                ),
+                Status::OUT_OF_RESOURCES,
+            );
+
+            return Status::OUT_OF_RESOURCES;
+        }
+    };
+
+    let mut final_e820_map = match E820Map::with_capacity(
+        FINAL_MAP_CAPACITY,
+    ) {
+        Ok(map) => map,
+
+        Err(error) => {
+            report_error(
+                &format!(
+                    "Final E820 buffer reservation failed: {:?}",
+                    error,
+                ),
+                Status::OUT_OF_RESOURCES,
+            );
+
+            return Status::OUT_OF_RESOURCES;
+        }
+    };
+
+    let stage_result = stage_native_kernel_in_uefi_memory(
+        &request.kernel_bytes,
+        &request.initrd_bytes,
+        &request.command_line,
+    );
+
+    if !stage_result.starts_with("PHYS STAGE OK") {
+        report_error(
+            &stage_result,
+            Status::ABORTED,
+        );
+
+        return Status::ABORTED;
+    }
+
+    drop(stage_result);
+    drop(request);
+
+    report_error(
+        "SIOS: Native stage validated. Exiting UEFI Boot Services.",
+        Status::SUCCESS,
+    );
+
+    let final_map = unsafe {
+        crate::boot::x86_64::uefi::__sios_uefi_exit_boot_services()
+    };
+
+    if final_memory_map
+        .capture(final_map.entries())
+        .is_err()
+    {
+        unsafe {
+            crate::boot::x86_64::cpu::__sios_x86_64_halt();
+        }
+    }
+
+    if final_e820_map
+        .build_from_uefi_map(
+            &final_memory_map,
+            soft_reserve_enabled,
+        )
+        .is_err()
+    {
+        unsafe {
+            crate::boot::x86_64::cpu::__sios_x86_64_halt();
+        }
+    }
+
+    if final_e820_map.is_empty()
+        || final_e820_map.len() > 128
+    {
+        unsafe {
+            crate::boot::x86_64::cpu::__sios_x86_64_halt();
+        }
+    }
+
+    core::mem::forget(final_map);
+    core::mem::forget(final_memory_map);
+    core::mem::forget(final_e820_map);
+
+    unsafe {
+        crate::boot::x86_64::cpu::__sios_x86_64_halt();
+    }
 }
 
 fn prepare_native_boot(
@@ -856,7 +1001,7 @@ fn handle_input_event(
     ui: &mut BootUi,
     renderer: &mut Renderer<'_, '_>,
     layout: &LayoutResult<UI_CAPACITY>,
-) -> Result<(), Status> {
+) -> Result<Option<NativeBootRequest>, Status> {
     match event {
         InputEvent::Up | InputEvent::Down => {
             let old_index = ui.manager.selected_index();
@@ -900,7 +1045,26 @@ fn handle_input_event(
             let selected_target = ui.manager.selected_entry().target().clone();
 
             let message = match selected_target {
-                BootTarget::LinuxNative(target) => inspect_native_kernel(&mut ui._storage, &target),
+                BootTarget::LinuxNative(target) => {
+                    match load_native_boot_request(
+                        &mut ui._storage,
+                        &target,
+                    ) {
+                        Ok(request) => {
+                            update_footer_text(
+                                ui,
+                                "NATIVE LINUX SELECTED - EXITING UEFI BOOT SERVICES",
+                            )?;
+
+                            render_ui(renderer, ui, layout)
+                                .map_err(|_| Status::ABORTED)?;
+
+                            return Ok(Some(request));
+                        }
+
+                        Err(error) => error,
+                    }
+                }
 
                 BootTarget::LinuxEfiStub(target) | BootTarget::EfiChainload(target) => {
                     clear_text_console();
@@ -941,7 +1105,7 @@ fn handle_input_event(
         }
     }
 
-    Ok(())
+    Ok(None)
 }
 
 #[derive(Debug)]
@@ -955,12 +1119,28 @@ fn run_input_loop(
     ui: &mut BootUi,
     renderer: &mut Renderer<'_, '_>,
     layout: &LayoutResult<UI_CAPACITY>,
-) -> Result<(), InputLoopFailure> {
+) -> Result<NativeBootRequest, InputLoopFailure> {
     loop {
         match read_event(input) {
             Ok(Some(event)) => {
-                if let Err(status) = handle_input_event(event, ui, renderer, layout) {
-                    return Err(InputLoopFailure::Ui { event, status });
+                match handle_input_event(
+                    event,
+                    ui,
+                    renderer,
+                    layout
+                ) {
+                    Ok(Some(request)) => {
+                        return Ok(request)
+                    }
+
+                    Ok(None) => {}
+
+                    Err(status) => {
+                        return Err(InputLoopFailure::Ui {
+                            event,
+                            status,
+                        });
+                    }
                 }
             }
 
@@ -969,7 +1149,9 @@ fn run_input_loop(
             }
 
             Err(error) => {
-                return Err(InputLoopFailure::Keyboard(error.status()));
+                return Err(InputLoopFailure::Keyboard(
+                    error.status(),
+                ));
             }
         }
     }
@@ -1089,19 +1271,34 @@ pub fn run() -> Status {
 
     drop(runtime_state);
 
+    drop(layout);
+    drop(framebuffer);
+    drop(gop);
+
     match input_status {
-        Ok(()) => Status::SUCCESS,
+        Ok(request) => {
+            __sios_x86_64_exit_boot_services_stage(request)
+        }
 
         Err(InputLoopFailure::Keyboard(status)) => {
-            report_error("UEFI keyboard protocol failed.", status);
+            report_error(
+                "UEFI Keyboard protocol failed.",
+                status,
+            );
 
             status
         }
 
         Err(InputLoopFailure::Ui { event, status }) => {
-            let message = format!("Boot UI failed while handling {:?}.", event,);
+            let message = format!(
+                "Boot UI failed while handling: {:?}",
+                event,
+            );
 
-            report_error(&message, status);
+            report_error(
+                &message,
+                status,
+            );
 
             status
         }

@@ -1,9 +1,9 @@
-# SIOS Bootloader
+# SIOS Bootloader v0.8.5
 
 <p align="center">
   <strong>An x86_64 bootloader written in Rust.</strong>
   <br>
-  <em>Developed from the firmware layer upward, with UEFI chainloading, a custom graphics and UI stack, storage discovery, physical memory management, Linux boot preparation, and PML4/PML5 page-table construction.</em>
+  <em>An x86_64 bootloader developed from the firmware layer upward, with UEFI chainloading, Linux boot preparation, physical memory management, PML4/PML5 page-table construction, and an integrated UEFI ExitBootServices transition.</em>
 </p>
 
 <p align="center">
@@ -21,15 +21,15 @@
 
 **SIOS Bootloader** is an independent x86_64 bootloader project developed as part of the SIOS ecosystem.
 
-The project is built in Rust around separate firmware, storage, memory, graphics, UI, and Linux boot subsystems. Its current firmware implementation targets UEFI. Legacy BIOS support is a future target; it is not implemented in the current source snapshot.
+The project is built in Rust around separate firmware, storage, memory, graphics, UI, and Linux boot subsystems. Its current firmware implementation targets UEFI. Legacy BIOS support is a future target and is not implemented in this source snapshot.
 
-The bootloader already provides working EFI chainloading, Linux kernel image inspection, Linux Boot Protocol data structures, physical kernel and initrd placement, UEFI memory-map processing, E820 generation, and a physical page allocator. The current development snapshot also includes a page-table builder for both four-level paging (PML4) and five-level paging (PML5).
+The bootloader provides EFI chainloading, Linux kernel image inspection, Linux Boot Protocol data structures, physical kernel and initrd placement, UEFI memory-map processing, E820 generation, a physical page allocator, and PML4/PML5 page-table construction. This version adds an integrated `ExitBootServices()` transition followed by final UEFI memory-map capture and E820 reconstruction in the experimental runtime.
 
 The codebase uses `no_std` outside tests and uses Rust's `core` and `alloc` facilities where required.
 
-## Current milestone
+## Current milestone — v0.8.5
 
-This snapshot adds the first PML4/PML5 page-table construction and validation layer.
+This version adds the UEFI `ExitBootServices()` transition to the existing x86_64 Linux preparation and paging-validation path.
 
 | Area | Current state |
 |---|---|
@@ -37,17 +37,19 @@ This snapshot adds the first PML4/PML5 page-table construction and validation la
 | EFI chainloading | Implemented; tested on physical x86_64 UEFI hardware |
 | Storage discovery and GPT parsing | Implemented |
 | Linux kernel parsing and Boot Protocol structures | Implemented |
-| Kernel and initrd physical placement | Implemented |
+| Kernel and initrd physical placement | Implemented in the preparation path |
 | UEFI memory map and E820 conversion | Implemented |
 | Physical page allocator | Implemented |
 | PML4 page-table construction | Implemented |
 | PML5 page-table construction | Implemented |
 | Page-table mapping and translation validation | Implemented in the development path |
-| UEFI `ExitBootServices()` transition | Planned / next integration step |
-| Final native Linux kernel handoff | Not implemented yet |
+| UEFI `ExitBootServices()` invocation | Implemented in the experimental runtime |
+| Final UEFI memory-map capture after exit | Implemented in the experimental runtime |
+| Final E820 reconstruction and validation after exit | Implemented in the experimental runtime |
+| Native Linux kernel handoff | Not implemented yet |
 | Legacy BIOS boot path | Planned |
 
-> **Implementation boundary:** PML4 and PML5 tables can currently be constructed and inspected by the page-table subsystem. The current development runtime validates mappings, but it does not yet install the generated root with `CR3`, enable five-level paging with `CR4.LA57`, or transfer control to the Linux kernel through a completed native handoff.
+> **Implementation boundary:** SIOS now invokes UEFI `ExitBootServices()`, captures the returned final memory map, rebuilds and validates an E820 map, and then enters a CPU halt loop. This verifies the firmware-exit path in the current development runtime. It does **not** yet preserve all kernel, initrd, and page-table allocations as final handoff state, install the generated page-table root in `CR3`, enable/switch five-level paging through `CR4.LA57`, place the final Linux boot parameters for handoff, or transfer control to the Linux kernel.
 
 ---
 
@@ -63,6 +65,8 @@ This snapshot adds the first PML4/PML5 page-table construction and validation la
 - Firmware console diagnostics.
 - UEFI memory-map access.
 - UEFI page allocation for development-time page-table storage.
+- UEFI `ExitBootServices()` invocation through a dedicated firmware helper.
+- Final memory-map retrieval and post-exit processing in the experimental runtime.
 
 ### Storage subsystem
 
@@ -374,27 +378,53 @@ Current capabilities:
 
 The resulting E820 entries can be integrated into Linux `boot_params` through the boot-parameter builder.
 
+### UEFI ExitBootServices transition
+
+The UEFI exit helper is implemented in:
+
+`boot/x86_64/uefi/exit_boot_services.rs`
+
+It exposes the internal function `__sios_uefi_exit_boot_services()`, which invokes the UEFI `ExitBootServices()` service through the `uefi` crate and returns the final memory map as `MemoryMapOwned`.
+
+The experimental runtime integrates the transition with the following sequence:
+
+1. Reserves capacity for the final UEFI memory-map snapshot and final E820 map before leaving Boot Services.
+2. Runs the current Linux kernel/initrd staging and PML4/PML5 validation path.
+3. Releases the temporary request and staging result before requesting the firmware transition.
+4. Calls `__sios_uefi_exit_boot_services()`.
+5. Captures the returned final UEFI descriptors into a preallocated `UefiMemoryMapSnapshot`.
+6. Rebuilds the E820 map from that final snapshot, applying the `efi=nosoftreserve` command-line policy.
+7. Validates that the final E820 map is non-empty and does not exceed the Linux boot-protocol entry limit used by this runtime (128 entries).
+8. Retains the final map objects without running their destructors and enters the architecture halt routine.
+
+The helper itself does not require a custom assembly implementation: the UEFI service performs the firmware transition. Assembly is used only by the subsequent x86_64 halt routine, `__sios_x86_64_halt`, which disables interrupts and loops on `hlt`.
+
+**Current boundary:** The runtime reaches the post-`ExitBootServices()` path and validates the final firmware memory description, but it deliberately halts instead of continuing into the Linux kernel. The final E820 map generated after the transition is currently validated by the runtime; this is not yet a completed final `boot_params` handoff.
+
 ### Experimental native Linux preparation path
 
-The current `runtime/mod.rs` contains an experimental development path used to exercise kernel preparation and memory-related components. It is not the final runtime architecture.
+The current `runtime/mod.rs` contains an experimental development path used to exercise kernel preparation, memory-management components, paging construction, and the UEFI firmware-exit sequence. It is not the final runtime architecture.
 
-The current staging path performs these operations:
+The current path performs these operations:
 
 1. Reads the Linux kernel image from a discovered filesystem volume.
 2. Reads and combines configured initrd images when necessary.
 3. Parses and validates the Linux kernel image.
 4. Validates the kernel command line.
 5. Captures and validates the current UEFI memory map.
-6. Builds a Linux-compatible E820 map.
+6. Builds a Linux-compatible E820 map for the preparation stage.
 7. Initializes the physical page allocator from the UEFI memory map.
 8. Calculates kernel and initrd physical placement.
-9. Constructs Linux boot parameters.
+9. Constructs Linux boot parameters for the preparation stage.
 10. Copies the kernel and initrd into UEFI-allocated physical buffers.
 11. Builds PML4 and PML5 page-table probes.
 12. Verifies identity mappings and selected translations.
-13. Reports the staging and paging-validation results.
+13. Reserves buffers for the final UEFI memory map and E820 result.
+14. Calls UEFI `ExitBootServices()`.
+15. Captures the final UEFI memory map and rebuilds the final E820 map.
+16. Validates the final E820 map and enters the x86_64 halt loop.
 
-The current path is a preparation and validation harness. It does not yet preserve all prepared allocations through a firmware exit, call `ExitBootServices()`, install the final page tables, or perform the final Linux kernel handoff.
+This path is a preparation and firmware-transition validation harness. The current runtime does not yet preserve all staged kernel, initrd, and page-table allocations as final handoff state, install the generated page tables in the processor, complete final physical placement of Linux boot parameters, or perform the native Linux kernel handoff.
 
 The final runtime is expected to be redesigned separately from this experimental UI/runtime module.
 
@@ -497,7 +527,10 @@ src/
 │   │
 │   └── x86_64/
 │       ├── address.rs
+│       ├── cpu.rs
 │       ├── mod.rs
+│       ├── asm/
+│       │   └── halt.asm
 │       │
 │       ├── linux/
 │       │   ├── boot_params.rs
@@ -519,6 +552,7 @@ src/
 │       │   └── region.rs
 │       │
 │       └── uefi/
+│           ├── exit_boot_services.rs
 │           ├── memory_map.rs
 │           ├── mod.rs
 │           └── page_table_memory.rs
@@ -568,7 +602,8 @@ src/
 - **`boot/storage/`** — storage discovery, block-device access, filesystem volumes, GPT parsing, and Device Path handling.
 - **`boot/x86_64/linux/`** — Linux kernel parsing, Boot Protocol structures, command-line handling, E820 generation, and kernel/initrd placement.
 - **`boot/x86_64/memory/`** — physical memory allocator, region abstractions, and generic page-table construction.
-- **`boot/x86_64/uefi/`** — UEFI-specific memory-map processing and UEFI-backed page-table frame storage.
+- **`boot/x86_64/uefi/`** — UEFI-specific memory-map processing, UEFI-backed page-table frame storage, and the `ExitBootServices()` helper.
+- **`boot/x86_64/cpu.rs` and `boot/x86_64/asm/halt.asm`** — the x86_64 halt entry used after post-exit validation.
 - **`graphics/`** — framebuffer, rendering, text, and compositing.
 - **`ui/`** — element tree, layout, styles, painting, and widgets.
 - **`runtime/`** — current experimental runtime and development harness; not the final runtime design.
@@ -618,6 +653,7 @@ The project distinguishes working firmware functionality, implemented low-level 
 | Physical memory management | Custom physical page allocator |
 | Paging formats | Four-level PML4 and five-level PML5 construction |
 | Firmware memory map | UEFI Memory Map |
+| Firmware exit | UEFI `ExitBootServices()` |
 | Linux memory map | E820 |
 | Physical page size | 4 KiB |
 | Linux support | Image parsing, Boot Protocol structures, E820 conversion, kernel/initrd placement |
@@ -626,7 +662,7 @@ The project distinguishes working firmware functionality, implemented low-level 
 
 ## Development status
 
-SIOS Bootloader is under active development. The table below describes the current implementation boundary represented by this source snapshot, with physical EFI chainloading validation noted separately.
+SIOS Bootloader v0.8.5 is under active development. The table below describes the implementation boundary represented by this source snapshot, with physical EFI chainloading validation noted separately.
 
 | Component | Status |
 |---|---|
@@ -667,7 +703,10 @@ SIOS Bootloader is under active development. The table below describes the curre
 | Large-page mappings | Not implemented |
 | Loading page-table root into `CR3` | Planned |
 | Enabling / switching `CR4.LA57` | Planned |
-| UEFI `ExitBootServices()` integration | Planned |
+| UEFI `ExitBootServices()` invocation | Implemented in experimental runtime |
+| Final UEFI memory-map capture after exit | Implemented in experimental runtime |
+| Final E820 reconstruction and validation after exit | Implemented in experimental runtime |
+| Post-exit x86_64 halt path | Implemented |
 | Persistent kernel/initrd/page-table allocations through handoff | Planned |
 | Final Linux boot-parameter physical placement | Planned |
 | Native Linux kernel handoff | Planned |
@@ -726,7 +765,10 @@ SIOS Bootloader is under active development. The table below describes the curre
 - [x] Mapping and translation validation
 - [ ] Persistent allocations for final handoff
 - [ ] Final command-line and boot-parameter physical placement
-- [ ] UEFI `ExitBootServices()` integration
+- [x] UEFI `ExitBootServices()` invocation in the experimental runtime
+- [x] Final UEFI memory-map capture after exit
+- [x] Final E820 reconstruction and validation after exit
+- [x] Post-exit x86_64 halt path
 - [ ] Processor paging-state transition
 - [ ] Native Linux kernel handoff
 
