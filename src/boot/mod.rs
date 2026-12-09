@@ -36,9 +36,12 @@ pub use x86_64::PhysicalAddress;
 
 pub use x86_64::memory::{
     AllocationRequest, AllocationStrategy, MemoryError, MemoryRegion, MemoryRegionKind, PAGE_SIZE,
-    PhysicalPageAllocator, PhysicalRange,
+    PAGE_TABLE_ENTRIES, PageTable, PageTableBuilder, PageTableEntry, PageTableError,
+    PageTableFlags, PageTableStorage, PageTableStorageError, PageTableTranslation,
+    PagingCapabilities, PagingMode, PhysicalPageAllocator, PhysicalRange,
 };
 
 pub use x86_64::uefi::{
     UefiMemoryMapError, UefiMemoryMapSnapshot, UefiMemoryRegion, UefiMemoryType,
+    UefiPageTableMemory,
 };

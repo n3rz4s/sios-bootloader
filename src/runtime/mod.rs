@@ -4,14 +4,15 @@ use core::{cell::RefCell, fmt::Write, ptr::NonNull};
 
 use uefi::{Status, boot, helpers, proto::console::text::Input, system};
 
-use uefi::mem::memory_map::MemoryMap as UefiMemoryMap;
+use uefi::mem::memory_map::MemoryMap;
 
 use crate::{
     boot::{
         BootConfig, BootManager, BootParams, BootParamsBuilder, BootTarget, E820Entry, E820Map,
         InitrdPlacement, KernelCommandLine, KernelPlacement, LinuxKernelImage, LinuxNativeTarget,
-        MemoryRegion, PAGE_SIZE, PhysicalAddress, PhysicalPageAllocator, SetupHeader,
-        StorageManager, UefiMemoryMapSnapshot,
+        MemoryRegion, PAGE_SIZE, PageTableBuilder, PageTableError, PageTableFlags,
+        PageTableStorage, PagingCapabilities, PagingMode, PhysicalAddress, PhysicalPageAllocator,
+        SetupHeader, StorageManager, UefiMemoryMapSnapshot, UefiPageTableMemory,
     },
     firmware,
     graphics::{Color, FrameBuffer, Rect, Renderer},
@@ -481,23 +482,181 @@ impl Drop for UefiPageBuffer {
     }
 }
 
+fn map_identity_range_and_verify<S: PageTableStorage>(
+    builder: &mut PageTableBuilder,
+    storage: &mut S,
+    label: &str,
+    start: PhysicalAddress,
+    length: u64,
+) -> Result<(), String> {
+    if length == 0 {
+        return Err(format!("{} range is empty.", label));
+    }
+
+    builder
+        .map_identity_range(storage, start, length, PageTableFlags::WRITABLE)
+        .map_err(|error| format!("{} mapping failed: {:?}", label, error,))?;
+
+    let last_offset = length
+        .checked_sub(1)
+        .ok_or_else(|| format!("{} range is empty.", label))?;
+
+    let last = start
+        .checked_add(last_offset)
+        .ok_or_else(|| format!("{} range overflow.", label))?;
+
+    let middle = start
+        .checked_add(length / 2)
+        .ok_or_else(|| format!("{} midpoint overflow.", label))?;
+
+    let addresses = [start.as_u64(), middle.as_u64(), last.as_u64()];
+
+    for virtual_address in addresses {
+        let translation = builder
+            .translate(storage, virtual_address)
+            .map_err(|error| {
+                format!(
+                    "{} translation failed at {:#x}: {:?}",
+                    label, virtual_address, error,
+                )
+            })?
+            .ok_or_else(|| format!("{} mapping missing at {:#x}.", label, virtual_address,))?;
+
+        let expected = PhysicalAddress::new(virtual_address);
+
+        if translation.physical_address() != expected {
+            return Err(format!(
+                "{} translation mismatch at {:#x}: expected {:#x}, got {:#x}.",
+                label,
+                virtual_address,
+                expected.as_u64(),
+                translation.physical_address().as_u64(),
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy)]
+struct NativePageTableProbe {
+    pml4_tables: usize,
+    pml5_tables: usize,
+    total_tables: usize,
+}
+
+fn build_native_page_table_probe(
+    storage: &mut UefiPageTableMemory,
+    kernel: &KernelPlacement,
+    initrd: Option<&InitrdPlacement>,
+    physical_address_bits: u8,
+) -> Result<NativePageTableProbe, String> {
+    const PML5_ONLY_ALIAS: u64 = 0x00F0_0000_0000_0000;
+
+    let mut pml4 = PageTableBuilder::new(storage, PagingMode::FourLevel, physical_address_bits)
+        .map_err(|error| format!("PML4 initialization failed: {:?}", error,))?;
+
+    map_identity_range_and_verify(
+        &mut pml4,
+        storage,
+        "PML4 kernel",
+        kernel.load_address(),
+        kernel.allocation_size(),
+    )?;
+
+    if let Some(initrd) = initrd {
+        map_identity_range_and_verify(
+            &mut pml4,
+            storage,
+            "PML4 initrd",
+            initrd.address(),
+            initrd.allocation_size(),
+        )?;
+    }
+
+    match pml4.translate(storage, PML5_ONLY_ALIAS) {
+        Err(PageTableError::InvalidVirtualAddress) => {}
+
+        Ok(_) => {
+            return Err(String::from(
+                "PML4 accepted a non-canonical 48-bit address.",
+            ));
+        }
+
+        Err(error) => {
+            return Err(format!("PML4 canonical-address check failed: {:?}", error,));
+        }
+    }
+
+    let pml4_tables = pml4.table_count();
+
+    let mut pml5 = PageTableBuilder::new(storage, PagingMode::FiveLevel, physical_address_bits)
+        .map_err(|error| format!("PML5 initialization failed: {:?}", error,))?;
+
+    map_identity_range_and_verify(
+        &mut pml5,
+        storage,
+        "PML5 kernel",
+        kernel.load_address(),
+        kernel.allocation_size(),
+    )?;
+
+    if let Some(initrd) = initrd {
+        map_identity_range_and_verify(
+            &mut pml5,
+            storage,
+            "PML5 initrd",
+            initrd.address(),
+            initrd.allocation_size(),
+        )?;
+    }
+
+    pml5.map_page(
+        storage,
+        PML5_ONLY_ALIAS,
+        kernel.load_address(),
+        PageTableFlags::WRITABLE,
+    )
+    .map_err(|error| format!("PML5 high mapping failed: {:?}", error,))?;
+
+    let alias_translation = pml5
+        .translate(storage, PML5_ONLY_ALIAS)
+        .map_err(|error| format!("PML5 high translation failed: {:?}", error,))?
+        .ok_or_else(|| String::from("PML5 high mapping was not found."))?;
+
+    if alias_translation.physical_address() != kernel.load_address() {
+        return Err(String::from(
+            "PML5 high mapping translated to an incorrect physical address.",
+        ));
+    }
+
+    let pml5_tables = pml5.table_count();
+
+    Ok(NativePageTableProbe {
+        pml4_tables,
+        pml5_tables,
+        total_tables: storage.allocated_table_count(),
+    })
+}
+
 fn stage_native_kernel_in_uefi_memory(
     kernel_bytes: &[u8],
     initrd_bytes: &[u8],
     command_line_value: &str,
 ) -> String {
     const MAX_MEMORY_DESCRIPTORS: usize = 1024;
-    const MAX_PHYSICAL_ALLOCATIONS: usize = 2;
+    const MAX_PHYSICAL_ALLOCATORS: usize = 2;
+    const MAX_PAGE_TABLE_FRAMES: usize = 2048;
 
     let image = match LinuxKernelImage::parse(kernel_bytes) {
         Ok(image) => image,
         Err(error) => {
-            return format!("Kernel parse failed: {:?}", error);
+            return format!("Kernel parse failed: {:?}", error,);
         }
     };
 
     if let Err(error) = image.validate_native_x86_64() {
-        return format!("Unsupported Linux kernel: {:?}", error);
+        return format!("Unsupported Linux kernel: {:?}", error,);
     }
 
     let header = image.header();
@@ -505,44 +664,9 @@ fn stage_native_kernel_in_uefi_memory(
     let command_line = match KernelCommandLine::new(command_line_value, header) {
         Ok(command_line) => command_line,
         Err(error) => {
-            return format!("Command line validation failed: {:?}", error);
+            return format!("Command line validation failed: {:?}", error,);
         }
     };
-
-    let mut memory_regions: Vec<MemoryRegion> = Vec::new();
-
-    if memory_regions
-        .try_reserve_exact(MAX_MEMORY_DESCRIPTORS)
-        .is_err()
-    {
-        return String::from("Cannot reserve memory map buffer.");
-    }
-
-    let mut allocator = match PhysicalPageAllocator::with_capacity(
-        MAX_MEMORY_DESCRIPTORS,
-        MAX_PHYSICAL_ALLOCATIONS,
-    ) {
-        Ok(allocator) => allocator,
-        Err(error) => {
-            return format!("Physical allocator init failed: {:?}", error);
-        }
-    };
-
-    let memory_map = match boot::memory_map(boot::MemoryType::LOADER_DATA) {
-        Ok(memory_map) => memory_map,
-        Err(error) => {
-            return format!("UEFI memory map failed: {:?}", error.status(),);
-        }
-    };
-
-    let descriptor_count = memory_map.len();
-
-    if descriptor_count > MAX_MEMORY_DESCRIPTORS {
-        return format!(
-            "UEFI memory map has too many descriptors: {}",
-            descriptor_count,
-        );
-    }
 
     let mut memory_regions: Vec<MemoryRegion> = Vec::new();
 
@@ -567,20 +691,33 @@ fn stage_native_kernel_in_uefi_memory(
         }
     };
 
-    let mut allocator = match PhysicalPageAllocator::with_capacity(
-        MAX_MEMORY_DESCRIPTORS,
-        MAX_PHYSICAL_ALLOCATIONS,
-    ) {
-        Ok(allocator) => allocator,
+    let mut allocator =
+        match PhysicalPageAllocator::with_capacity(MAX_MEMORY_DESCRIPTORS, MAX_PHYSICAL_ALLOCATORS)
+        {
+            Ok(allocator) => allocator,
+            Err(error) => {
+                return format!("Physical allocator init failed: {:?}", error,);
+            }
+        };
+
+    let paging_capabilities = match PagingCapabilities::detect() {
+        Ok(capabilities) => capabilities,
         Err(error) => {
-            return format!("Physical allocator init failed: {:?}", error,);
+            return format!("CPU paging capabilities detection failed: {:?}", error,);
+        }
+    };
+
+    let mut page_table_memory = match UefiPageTableMemory::with_capacity(MAX_PAGE_TABLE_FRAMES) {
+        Ok(storage) => storage,
+        Err(error) => {
+            return format!("Page-table storage initialization failed: {:?}", error,);
         }
     };
 
     let memory_map = match boot::memory_map(boot::MemoryType::LOADER_DATA) {
         Ok(memory_map) => memory_map,
         Err(error) => {
-            return format!("UEFI memory map failed: {:?}", error,);
+            return format!("UEFI memory map failed: {:?}", error.status(),);
         }
     };
 
@@ -596,6 +733,8 @@ fn stage_native_kernel_in_uefi_memory(
     if let Err(error) = uefi_memory_map.capture(memory_map.entries()) {
         return format!("UEFI memory map validation failed: {:?}", error,);
     }
+
+    drop(memory_map);
 
     let soft_reserve_enabled = efi_soft_reserve_enabled(&command_line);
 
@@ -640,7 +779,6 @@ fn stage_native_kernel_in_uefi_memory(
                 return format!("UEFI initrd page allocation failed: {:?}", status,);
             }
         },
-
         None => None,
     };
 
@@ -656,6 +794,18 @@ fn stage_native_kernel_in_uefi_memory(
             return format!("Initrd physical copy failed: {:?}", error);
         }
     }
+
+    let page_table_probe = match build_native_page_table_probe(
+        &mut page_table_memory,
+        &prepared.kernel,
+        prepared.initrd.as_ref(),
+        paging_capabilities.physical_address_bits(),
+    ) {
+        Ok(probe) => probe,
+        Err(error) => {
+            return format!("PML4/PML5 runtime validation failed: {:?}", error,);
+        }
+    };
 
     let kernel_address = prepared.kernel.load_address().as_u64();
 
@@ -673,12 +823,31 @@ fn stage_native_kernel_in_uefi_memory(
 
     let kernel_size = prepared.kernel.allocation_size();
 
+    let physical_address_bits = paging_capabilities.physical_address_bits();
+
+    let la57_supported = paging_capabilities.supports_five_level_paging();
+
+    let pml4_tables = page_table_probe.pml4_tables;
+    let pml5_tables = page_table_probe.pml5_tables;
+    let total_tables = page_table_probe.total_tables;
+
+    drop(page_table_memory);
+
     drop(initrd_pages);
     drop(kernel_pages);
 
     format!(
-        "PHYS STAGE OK K={:#x} I={:#x} INITRD={}B KALLOC={}B MAP={}",
-        kernel_address, initrd_address, initrd_size, kernel_size, descriptor_count,
+        "PHYS STAGE OK K={:#x} I={:#x} INITRD={}B KALLOC={}B MAP={} PML4=OK({}) PML5=OK({}) PT={} PA={} LA57={}",
+        kernel_address,
+        initrd_address,
+        initrd_size,
+        kernel_size,
+        descriptor_count,
+        pml4_tables,
+        pml5_tables,
+        total_tables,
+        physical_address_bits,
+        if la57_supported { "YES" } else { "NO" },
     )
 }
 

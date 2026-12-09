@@ -1,5 +1,6 @@
 pub mod allocator;
 pub mod error;
+pub mod paging;
 pub mod region;
 
 pub use self::allocator::{
@@ -9,6 +10,12 @@ pub use self::allocator::{
 pub use self::error::MemoryError;
 
 pub use self::region::{MemoryRegion, MemoryRegionKind, PhysicalRange};
+
+pub use self::paging::{
+    PAGE_TABLE_ENTRIES, PageTable, PageTableBuilder, PageTableEntry, PageTableError,
+    PageTableFlags, PageTableStorage, PageTableStorageError, PageTableTranslation,
+    PagingCapabilities, PagingMode,
+};
 
 pub const PAGE_SIZE: u64 = 4096;
 

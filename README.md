@@ -1,134 +1,151 @@
 # SIOS Bootloader
 
 <p align="center">
-  <strong>A modern UEFI bootloader written entirely in Rust.</strong>
+  <strong>An x86_64 bootloader written in Rust.</strong>
   <br>
-  <em>Built from the ground up with a custom graphics renderer, declarative UI engine, storage subsystem, EFI image loader, physical memory manager, and native Linux boot infrastructure.</em>
+  <em>Developed from the firmware layer upward, with UEFI chainloading, a custom graphics and UI stack, storage discovery, physical memory management, Linux boot preparation, and PML4/PML5 page-table construction.</em>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Language-Rust-orange?style=for-the-badge&logo=rust" alt="Rust">
-  <img src="https://img.shields.io/badge/Firmware-UEFI-blue?style=for-the-badge" alt="UEFI">
   <img src="https://img.shields.io/badge/Architecture-x86__64-informational?style=for-the-badge" alt="x86_64">
+  <img src="https://img.shields.io/badge/Firmware-UEFI-blue?style=for-the-badge" alt="UEFI">
+  <img src="https://img.shields.io/badge/Legacy%20BIOS-Planned-lightgrey?style=for-the-badge" alt="Legacy BIOS planned">
   <img src="https://img.shields.io/badge/Environment-no__std-purple?style=for-the-badge" alt="no_std">
-  <img src="https://img.shields.io/badge/Status-Active%20Development-yellow?style=for-the-badge" alt="Active Development">
+  <img src="https://img.shields.io/badge/Status-Active%20Development-yellow?style=for-the-badge" alt="Active development">
 </p>
 
 ---
 
 ## Overview
 
-**SIOS Bootloader** is an independent UEFI bootloader developed as part of the SIOS ecosystem.
+**SIOS Bootloader** is an independent x86_64 bootloader project developed as part of the SIOS ecosystem.
 
-Unlike traditional bootloaders that depend on external graphical interfaces or existing boot management frameworks, SIOS Bootloader is being developed around its own internal architecture.
+The project is built in Rust around separate firmware, storage, memory, graphics, UI, and Linux boot subsystems. Its current firmware implementation targets UEFI. Legacy BIOS support is a future target; it is not implemented in the current source snapshot.
 
-The project provides a custom graphical rendering pipeline, a declarative UI engine, firmware interaction abstractions, storage discovery, EFI executable loading, physical memory management, and architecture-specific Linux boot infrastructure.
+The bootloader already provides working EFI chainloading, Linux kernel image inspection, Linux Boot Protocol data structures, physical kernel and initrd placement, UEFI memory-map processing, E820 generation, and a physical page allocator. The current development snapshot also includes a page-table builder for both four-level paging (PML4) and five-level paging (PML5).
 
-The primary objective is to build a modular and extensible boot environment capable of supporting both EFI chainloading and native Linux kernel booting.
+The codebase uses `no_std` outside tests and uses Rust's `core` and `alloc` facilities where required.
 
-The entire core is written in Rust using a `no_std` environment with explicit memory management.
+## Current milestone
+
+This snapshot adds the first PML4/PML5 page-table construction and validation layer.
+
+| Area | Current state |
+|---|---|
+| UEFI application and firmware integration | Implemented |
+| EFI chainloading | Implemented; tested on physical x86_64 UEFI hardware |
+| Storage discovery and GPT parsing | Implemented |
+| Linux kernel parsing and Boot Protocol structures | Implemented |
+| Kernel and initrd physical placement | Implemented |
+| UEFI memory map and E820 conversion | Implemented |
+| Physical page allocator | Implemented |
+| PML4 page-table construction | Implemented |
+| PML5 page-table construction | Implemented |
+| Page-table mapping and translation validation | Implemented in the development path |
+| UEFI `ExitBootServices()` transition | Planned / next integration step |
+| Final native Linux kernel handoff | Not implemented yet |
+| Legacy BIOS boot path | Planned |
+
+> **Implementation boundary:** PML4 and PML5 tables can currently be constructed and inspected by the page-table subsystem. The current development runtime validates mappings, but it does not yet install the generated root with `CR3`, enable five-level paging with `CR4.LA57`, or transfer control to the Linux kernel through a completed native handoff.
+
+---
 
 ## Features
 
-### UEFI Runtime
+### UEFI firmware support
 
 - Native UEFI application entry point.
 - Firmware service initialization.
 - UEFI protocol discovery and interaction.
 - Graphics Output Protocol integration.
 - UEFI keyboard input.
-- Firmware console integration for diagnostics.
-- Boot-time resource management.
+- Firmware console diagnostics.
+- UEFI memory-map access.
+- UEFI page allocation for development-time page-table storage.
 
-### Storage Subsystem
+### Storage subsystem
 
-A dedicated storage subsystem provides access to firmware-exposed storage devices.
+The storage subsystem provides access to firmware-exposed storage devices and filesystem volumes.
 
 Current capabilities:
 
 - UEFI Block I/O discovery.
 - Simple File System protocol discovery.
-- Block device abstraction.
+- Block-device abstraction.
 - Filesystem volume enumeration.
 - File metadata inspection.
 - File and directory access.
 - Device Path parsing.
-- GPT partition table discovery and parsing.
+- GPT partition-table discovery and parsing.
 - GPT partition metadata extraction.
 - Partition type identification.
-- Storage error tracking and reporting.
 - Volume-to-GPT partition association.
-- Reading kernel and initrd files from discovered storage volumes.
+- Kernel and initrd file loading from discovered volumes.
+- Structured storage errors.
 
-### EFI Image Loader
+### EFI image loader and chainloading
 
-SIOS Bootloader includes an EFI executable loading subsystem.
+SIOS includes an EFI executable loading subsystem based on UEFI Boot Services.
 
 Current capabilities:
 
-- EFI image loading through UEFI Boot Services.
+- EFI image loading.
 - File Device Path construction.
 - EFI image startup.
-- Load options support.
+- Load-options support.
 - EFI chainloading.
 - Structured loading errors with execution stages.
 
-The chainloading subsystem supports launching external EFI applications without requiring a separate boot management framework.
+EFI chainloading has been tested on physical x86_64 UEFI hardware. This verifies the external EFI application launch path; it does not imply that the separate native Linux handoff is complete.
 
-### Boot Configuration and Management
+### Boot configuration and management
 
-The boot management subsystem provides structured boot entry representation and selection.
+The boot-management subsystem provides structured boot-entry representation, validation, and selection.
 
 Current capabilities:
 
-- Boot entry identifiers.
-- Boot entry names and targets.
+- Boot-entry identifiers and names.
 - EFI chainload targets.
 - Linux native boot targets.
 - Linux EFI Stub targets.
-- Boot entry validation.
+- Boot-entry validation.
 - Duplicate identifier detection.
-- Default boot entry validation.
-- Enabled and disabled boot entries.
+- Default-entry validation.
+- Enabled and disabled entries.
 - Configurable boot timeout.
-- Boot entry selection.
+- Boot-entry selection.
 - Circular navigation between entries.
 
-Supported boot target types:
+Supported target types:
 
 | Target | Description |
 |---|---|
-| `LinuxNative` | Native Linux kernel boot preparation |
+| `LinuxNative` | Native Linux kernel preparation path |
 | `LinuxEfiStub` | Linux kernel launched through its EFI Stub |
-| `EfiChainload` | External EFI executable loading |
+| `EfiChainload` | External EFI executable launched through UEFI |
 
-### Linux Kernel Image Parser
+### Linux kernel image parser
 
-SIOS Bootloader contains an architecture-specific Linux kernel image parsing subsystem.
-
-The implementation is located under:
-
-`boot/x86_64/linux/`
+The x86_64 Linux image parser is located under `boot/x86_64/linux/`.
 
 Current capabilities:
 
-- x86_64-specific Linux boot subsystem.
 - Linux kernel image representation.
-- Linux kernel header parsing.
-- Linux `bzImage` identification.
-- Linux `zImage` identification.
-- Kernel payload format inspection.
-- Kernel image metadata extraction.
+- Linux setup-header parsing.
+- `bzImage` and `zImage` identification.
+- Kernel payload-format inspection.
+- Kernel metadata extraction.
 - 64-bit kernel validation.
 - Native x86_64 boot compatibility validation.
-- Relocatable kernel metadata extraction.
+- Relocatable-kernel metadata extraction.
 - Preferred physical address extraction.
 - Kernel alignment information.
-- Initrd address limit extraction.
-- Kernel initialization size extraction.
+- Initrd address-limit extraction.
+- Kernel initialization-size extraction.
 - Structured parsing errors.
 
-Supported payload format identification:
+Recognized payload formats include:
 
 - Gzip
 - Bzip2
@@ -139,305 +156,251 @@ Supported payload format identification:
 - ELF
 - Unknown
 
-The parser provides the foundation for the native Linux boot pipeline.
+### Linux Boot Protocol infrastructure
 
-### Linux Boot Protocol
-
-SIOS Bootloader includes an implementation of Linux Boot Protocol infrastructure for x86_64.
-
-This subsystem provides the structures and interfaces required to construct Linux kernel boot parameters.
+SIOS implements x86_64 Linux Boot Protocol structures and boot-parameter construction infrastructure.
 
 Current capabilities:
 
 - Linux Boot Protocol structures.
 - Linux `boot_params` representation.
-- Linux boot header integration.
-- Kernel command-line abstraction.
-- Kernel command-line size validation.
-- Physical address abstractions.
+- Linux boot-header integration.
+- Kernel command-line abstraction and validation.
+- Physical-address abstractions.
 - Initrd address and size representation.
-- Extended physical address fields.
-- E820 memory entry representation.
-- EFI boot information representation.
+- Extended physical-address fields.
+- E820 memory-entry representation.
+- EFI boot-information representation.
 - Secure Boot information.
 - ACPI RSDP address support.
-- Screen information fields.
-- Structured boot-related error handling.
-- Boot parameter validation.
-- E820 table serialization.
-- E820 entry count validation.
+- Screen-information fields.
+- Boot-parameter validation.
+- E820 table serialization and entry-count validation.
 - E820 ordering and overlap validation.
 
-The `BootParamsBuilder` provides an interface for constructing and configuring the Linux boot parameter structure.
+`BootParamsBuilder` provides the interface for constructing and configuring Linux boot parameters.
 
-### Kernel Physical Placement
+### Kernel physical placement
 
-SIOS Bootloader includes a physical placement subsystem for preparing a parsed x86_64 Linux `bzImage` for loading into physical memory.
-
-The implementation is located in:
-
-`boot/x86_64/linux/kernel_placement.rs`
+The kernel placement subsystem prepares a parsed x86_64 Linux `bzImage` for loading into physical memory. It is implemented in `boot/x86_64/linux/kernel_placement.rs`.
 
 Current capabilities:
 
-- Validation of the supplied setup header against the kernel image.
-- Validation of Linux image type.
-- Boot protocol version validation.
+- Setup-header and image validation.
+- Linux image-type validation.
+- Boot-protocol-version validation.
 - 64-bit kernel support validation.
 - Relocatable and non-relocatable kernel support.
-- Preferred physical load address handling through `pref_address`.
-- Kernel alignment handling through `kernel_alignment`.
-- Minimum alignment handling through `min_alignment`.
+- Preferred physical load-address handling through `pref_address`.
+- `kernel_alignment` and `min_alignment` handling.
 - Fallback placement for relocatable kernels.
 - Exact-address allocation for non-relocatable kernels.
 - Kernel memory sizing through `init_size`.
 - Protected kernel image sizing through `syssize`.
 - Page-aligned physical allocation.
 - Above-4-GiB placement when supported by the kernel header.
-- Below-4-GiB address restrictions when above-4-GiB loading is unsupported.
-- Kernel entry point calculation.
+- Below-4-GiB restrictions when required.
+- Kernel entry-point calculation.
 - Copying the protected kernel image into a destination buffer.
 - Zero-filling the remaining allocated memory.
 - Explicit allocation release.
-- Structured placement and memory allocation errors.
+- Structured placement and allocation errors.
 
-The `KernelPlacement` result retains the allocation and exposes:
+`KernelPlacement` exposes the selected load address, runtime start address, preferred physical address, kernel entry point, required memory size, alignment, page count, and total allocation size.
 
-- Selected load address.
-- Runtime start address.
-- Preferred physical address.
-- Kernel entry point.
-- Required memory size.
-- Kernel alignment.
-- Page count.
-- Total allocation size.
+### Initrd loading and physical placement
 
-It also provides an image-copy operation and an explicit release operation.
-
-### Initrd Loading and Physical Placement
-
-SIOS Bootloader includes a dedicated initrd placement subsystem for x86_64 Linux kernels.
-
-The implementation is located in:
-
-`boot/x86_64/linux/initrd_placement.rs`
-
-The subsystem handles physical memory allocation for Linux initrd images using the requirements specified in the Linux kernel setup header.
+The initrd placement subsystem is implemented in `boot/x86_64/linux/initrd_placement.rs`.
 
 Current capabilities:
 
-- Initrd image validation.
-- Empty image rejection.
+- Initrd image validation and empty-image rejection.
 - Linux Boot Protocol version validation.
 - `initrd_addr_max` handling.
-- Address overflow protection.
-- Page-aligned allocation.
-- Allocation size calculation.
-- Physical placement above 4 GiB when supported.
-- Placement below the kernel's permitted address limit when required.
+- Address-overflow protection.
+- Page-aligned allocation and allocation-size calculation.
+- Placement above 4 GiB when supported by the kernel header.
+- Placement below the permitted address limit when required.
 - Highest-address allocation strategy.
-- Minimum physical address restriction.
+- Minimum physical-address restriction.
 - Physical allocation ownership.
-- Initrd image copying.
-- Zero-filling unused allocation space.
-- Source image size validation.
-- Destination buffer size validation.
+- Initrd image copying and zero-filling.
+- Source-image and destination-buffer size validation.
 - Explicit allocation release.
 - Structured placement errors.
 
-The placement algorithm prefers suitable memory above the 4-GiB boundary when the kernel supports it. Otherwise, it searches for a suitable allocation below the permitted initrd address limit.
-
 `InitrdPlacement` exposes the selected physical address, original image size, page count, allocation size, and allocation boundaries.
 
-It also provides an image-copy operation and an explicit release operation.
+### Physical memory management
 
-### Physical Memory Management
-
-SIOS Bootloader includes an architecture-specific physical memory management subsystem for x86_64.
-
-The subsystem is located under:
-
-`boot/x86_64/memory/`
+The x86_64 physical memory subsystem is located under `boot/x86_64/memory/`.
 
 Current capabilities:
 
-- Physical memory region representation.
-- Physical memory range abstraction.
-- Memory region classification.
+- Physical memory region and range representations.
+- Memory-region classification.
 - Physical page allocator.
-- Free physical memory range tracking.
-- Allocation record management.
-- Contiguous physical page allocation.
-- 4 KiB physical page management.
+- Free physical-range tracking.
+- Allocation-record management.
+- Contiguous physical-page allocation.
+- 4 KiB page management.
 - Configurable allocation alignment.
-- Minimum physical address constraints.
-- Exclusive maximum physical address constraints.
-- Lowest-address allocation strategy.
-- Highest-address allocation strategy.
-- Physical memory range reservation.
-- Physical page deallocation.
-- Adjacent free range merging.
+- Minimum and exclusive maximum physical-address constraints.
+- Lowest-address and highest-address allocation strategies.
+- Physical memory-range reservation.
+- Physical-page deallocation.
+- Adjacent free-range merging.
 - Allocation ownership validation.
-- Structured memory management errors.
-- Allocation statistics.
-- Free memory tracking.
-- Largest available contiguous range tracking.
+- Allocation statistics and free-memory tracking.
+- Largest available contiguous-range tracking.
 
-The `PhysicalPageAllocator` operates on explicitly supplied memory regions and considers only regions classified as `Usable` available for allocation.
+The `PhysicalPageAllocator` operates on explicitly supplied memory regions and allocates only from regions classified as `Usable`. Allocation requests are configured through `AllocationRequest`.
 
-It maintains separate collections for free physical ranges and active allocations.
+### PML4 and PML5 page-table subsystem
 
-Allocation requests are configured through `AllocationRequest`, allowing the caller to specify:
+The page-table implementation is located in:
 
-- Page count.
-- Alignment.
-- Minimum physical address.
-- Maximum physical address.
-- Allocation strategy.
+`boot/x86_64/memory/paging.rs`
 
-The allocator establishes the foundation for kernel and initrd physical memory placement.
+SIOS now contains a generic page-table builder that can construct both standard four-level x86_64 paging hierarchies and five-level paging hierarchies.
 
-### UEFI Memory Map Integration
+#### Paging modes
 
-SIOS Bootloader implements a dedicated UEFI memory map subsystem for capturing, validating, and interpreting firmware-provided physical memory descriptors.
+| Mode | Root level | Virtual-address width | Levels |
+|---|---|---:|---:|
+| `PagingMode::FourLevel` | PML4 | 48 bits | 4 |
+| `PagingMode::FiveLevel` | PML5 | 57 bits | 5 |
 
-The implementation is located in:
+Each page-table page contains 512 entries and is represented by a 4 KiB-aligned `PageTable` structure.
 
-`boot/x86_64/uefi/memory_map.rs`
+#### Current capabilities
 
-The subsystem provides an immutable memory map snapshot through `UefiMemoryMapSnapshot`.
+- PML4 hierarchy construction.
+- PML5 hierarchy construction.
+- CPUID-based paging-capability detection.
+- Physical-address-width detection and validation.
+- Five-level paging capability detection (`LA57`).
+- NX capability detection.
+- Global-page capability detection.
+- Page-table entry representation and flag handling.
+- Present, writable, user-accessible, write-through, cache-disable, global, and no-execute leaf flags.
+- Mapping of individual 4 KiB pages.
+- Mapping of page-aligned ranges.
+- Identity-range mapping.
+- Virtual-to-physical translation through constructed tables.
+- Canonical virtual-address validation for the selected paging mode.
+- Physical-address alignment and range validation.
+- Zero-initialized table validation.
+- Duplicate-mapping detection.
+- Corrupt-entry detection.
+- Table-count tracking and overflow protection.
+- Pluggable page-table storage through the `PageTableStorage` trait.
+- Structured page-table and storage errors.
+
+The builder exposes the root physical address, selected paging mode, detected physical-address width, and number of allocated table pages.
+
+#### Page-table storage
+
+`PageTableStorage` separates page-table construction from the mechanism used to obtain physical frames. The current UEFI implementation is located in:
+
+`boot/x86_64/uefi/page_table_memory.rs`
+
+`UefiPageTableMemory` currently:
+
+- Allocates one UEFI `LOADER_DATA` page for each page-table frame.
+- Checks 4 KiB physical alignment.
+- Initializes each table to zero.
+- Tracks allocated frames by physical address.
+- Provides immutable and mutable table access to `PageTableBuilder`.
+- Releases allocated frames when dropped.
+- Provides `preserve_for_handoff()` to intentionally prevent automatic release when ownership must survive a transition.
+
+The storage trait allows a different physical-frame provider to be added later without rewriting the page-table builder.
+
+#### Current validation boundary
+
+The development runtime currently constructs PML4 and PML5 trees, maps the staged kernel and initrd identity ranges, and verifies translations. It also checks that an address outside the 48-bit canonical range is rejected by PML4 and can be mapped through the PML5 path.
+
+This is page-table construction and software validation. The current implementation does **not** yet:
+
+- Load the generated root address into `CR3`.
+- Enable or switch `CR4.LA57`.
+- Activate the generated address space on the processor.
+- Implement a complete transition into the Linux kernel.
+
+Only 4 KiB leaf mappings are currently supported by the builder. Large-page mappings are explicitly rejected rather than silently interpreted.
+
+### UEFI memory-map integration
+
+The UEFI memory-map subsystem is implemented in `boot/x86_64/uefi/memory_map.rs` and provides `UefiMemoryMapSnapshot`.
 
 Current capabilities:
 
-- UEFI memory map descriptor capture.
-- Memory descriptor enumeration.
-- Physical address extraction.
-- Page count validation.
-- Descriptor alignment validation.
-- Address overflow protection.
-- Empty memory map rejection.
-- Descriptor sorting by physical address.
-- Overlapping descriptor detection.
-- UEFI memory type identification.
-- UEFI memory attribute extraction.
-- Write-back memory attribute detection.
-- Special-purpose memory attribute detection.
+- UEFI memory-map descriptor capture and enumeration.
+- Physical-address extraction.
+- Page-count and descriptor-alignment validation.
+- Address-overflow protection.
+- Empty-map rejection.
+- Sorting by physical address.
+- Overlapping-descriptor detection.
+- UEFI memory-type identification.
+- UEFI memory-attribute extraction.
+- Write-back and special-purpose attribute detection.
 - Conversion into internal `MemoryRegion` representations.
-- Physical allocator memory region generation.
-- Structured memory map errors.
+- Physical allocator memory-region generation.
+- Structured memory-map errors.
 
-Supported UEFI memory classifications include:
+The subsystem recognizes reserved, loader, boot-services, runtime-services, conventional, unusable, ACPI, MMIO, persistent, unaccepted, and unknown UEFI memory types.
 
-- Reserved
-- Loader Code
-- Loader Data
-- Boot Services Code
-- Boot Services Data
-- Runtime Services Code
-- Runtime Services Data
-- Conventional Memory
-- Unusable Memory
-- ACPI Reclaimable Memory
-- ACPI NVS Memory
-- MMIO
-- MMIO Port Space
-- PAL Code
-- Persistent Memory
-- Unaccepted Memory
-- Unknown Memory Types
+The allocator projection distinguishes conventional write-back memory from firmware, reserved, ACPI, persistent, unusable, and MMIO regions. Conventional memory is exposed as usable only when it has the write-back attribute and is not marked special-purpose.
 
-The allocator projection distinguishes usable conventional write-back memory from reserved, firmware, ACPI, persistent, unusable, and MMIO regions.
+### UEFI Memory Map to Linux E820
 
-Conventional memory is considered usable by the physical allocator only when the write-back attribute is present and the special-purpose attribute is absent.
-
-This subsystem provides the firmware memory information required by the physical memory manager and Linux boot preparation pipeline.
-
-### UEFI Memory Map → E820
-
-SIOS Bootloader implements conversion of the UEFI memory map into the E820 memory map format required by the Linux x86_64 boot protocol.
-
-The implementation is located in:
-
-`boot/x86_64/linux/e820.rs`
-
-The subsystem provides `E820Map`, which constructs Linux-compatible E820 entries from a captured `UefiMemoryMapSnapshot`.
+The E820 conversion subsystem is implemented in `boot/x86_64/linux/e820.rs`.
 
 Current capabilities:
 
-- UEFI memory region to E820 conversion.
-- Linux E820 memory type mapping.
-- RAM classification.
-- Reserved memory classification.
-- ACPI Reclaimable classification.
-- ACPI NVS classification.
-- Unusable memory classification.
-- Persistent memory classification.
-- Soft Reserved memory classification.
-- Configurable Soft Reserved handling.
+- UEFI memory-region to E820 conversion.
+- Linux E820 memory-type mapping.
+- RAM, reserved, ACPI reclaimable, ACPI NVS, unusable, persistent, and soft-reserved classifications.
+- Configurable soft-reserved handling.
 - `efi=nosoftreserve` command-line option support.
 - E820 entry validation.
-- Physical address overflow protection.
-- E820 entry sorting.
-- Overlapping region detection.
-- Adjacent region merging when memory types match.
-- Output capacity validation.
-- Structured E820 conversion errors.
+- Physical-address overflow protection.
+- E820 sorting and normalization.
+- Adjacent-region merging when memory types match.
+- Output-capacity validation.
+- Structured conversion errors.
 
-The conversion supports the following Linux E820 memory types:
+The resulting E820 entries can be integrated into Linux `boot_params` through the boot-parameter builder.
 
-| E820 Type | Value | Description |
-|---|---:|---|
-| `Ram` | 1 | System RAM |
-| `Reserved` | 2 | Reserved physical memory |
-| `AcpiReclaimable` | 3 | ACPI reclaimable memory |
-| `AcpiNvs` | 4 | ACPI non-volatile memory |
-| `Unusable` | 5 | Unusable memory |
-| `PersistentMemory` | 7 | Persistent memory |
-| `ReservedKernel` | 128 | Kernel-reserved memory type |
-| `SoftReserved` | `0xEFFFFFFF` | Soft-reserved memory |
+### Experimental native Linux preparation path
 
-E820 normalization ensures that entries are sorted by physical base address and that adjacent regions of the same memory type are merged.
+The current `runtime/mod.rs` contains an experimental development path used to exercise kernel preparation and memory-related components. It is not the final runtime architecture.
 
-Overlapping regions and invalid address ranges are rejected.
+The current staging path performs these operations:
 
-Soft Reserved memory handling follows the Linux EFI command-line policy. When `efi=nosoftreserve` is present, special-purpose memory is no longer exposed as `SoftReserved` in the generated E820 map.
+1. Reads the Linux kernel image from a discovered filesystem volume.
+2. Reads and combines configured initrd images when necessary.
+3. Parses and validates the Linux kernel image.
+4. Validates the kernel command line.
+5. Captures and validates the current UEFI memory map.
+6. Builds a Linux-compatible E820 map.
+7. Initializes the physical page allocator from the UEFI memory map.
+8. Calculates kernel and initrd physical placement.
+9. Constructs Linux boot parameters.
+10. Copies the kernel and initrd into UEFI-allocated physical buffers.
+11. Builds PML4 and PML5 page-table probes.
+12. Verifies identity mappings and selected translations.
+13. Reports the staging and paging-validation results.
 
-The resulting E820 entries are passed into the Linux boot parameter builder.
+The current path is a preparation and validation harness. It does not yet preserve all prepared allocations through a firmware exit, call `ExitBootServices()`, install the final page tables, or perform the final Linux kernel handoff.
 
-### Native Kernel Preparation
+The final runtime is expected to be redesigned separately from this experimental UI/runtime module.
 
-The runtime contains an experimental integration of the Linux kernel and initrd preparation pipeline.
+### Graphics engine
 
-The current preparation flow performs the following operations:
-
-1. Reads a Linux kernel image from a discovered filesystem volume.
-2. Reads configured initrd images.
-3. Combines multiple initrd images when necessary.
-4. Parses and validates the Linux kernel.
-5. Validates the kernel command line.
-6. Retrieves the current UEFI memory map.
-7. Captures and validates UEFI memory descriptors.
-8. Generates the Linux E820 memory map.
-9. Converts UEFI memory descriptors into internal allocator regions.
-10. Initializes the physical page allocator.
-11. Calculates kernel physical placement.
-12. Calculates initrd physical placement.
-13. Constructs Linux boot parameters.
-14. Integrates the generated E820 entries into `boot_params`.
-15. Reserves the selected kernel and initrd physical memory.
-16. Copies the kernel image into its destination.
-17. Copies the initrd image into its destination.
-18. Verifies prepared physical addresses and reports the staging result.
-
-The runtime currently provides an experimental physical staging path.
-
-**Important:** Kernel and initrd physical staging are implemented, but the current runtime releases its temporary UEFI page allocations after staging. The final Linux kernel handoff has not yet been implemented.
-
-This subsystem is an intermediate development stage, not a completed native Linux boot implementation.
-
-### Graphics Engine
-
-The graphics subsystem is developed independently rather than relying on an external UI framework.
+The graphics subsystem is implemented independently of an external UI framework.
 
 Components include:
 
@@ -446,9 +409,8 @@ Components include:
 - Rectangle and primitive rendering.
 - Line drawing.
 - Circle rendering.
-- Rounded rectangle rendering.
-- Color management.
-- RGBA support.
+- Rounded-rectangle rendering.
+- Color management and RGBA support.
 - Bitmap font rendering.
 - Text measurement and drawing.
 - Image representation.
@@ -457,30 +419,27 @@ Components include:
 - Clipping support.
 - Region-based rendering.
 
-### Declarative UI Engine
+### Declarative UI engine
 
-SIOS Bootloader contains its own lightweight UI engine designed specifically for the boot environment.
-
-The engine separates UI structure, layout calculation, styling, and rendering.
+The current source snapshot includes a lightweight declarative UI engine designed for the boot environment. It separates the UI tree, layout calculation, styling, painting, and rendering.
 
 Current capabilities:
 
-- Element tree management.
+- Element-tree management.
 - Fixed-capacity UI tree.
 - Parent-child relationships.
 - Element identification.
-- Element visibility and enabled state.
-- Layout engine.
+- Visibility and enabled state.
+- Layout engine and dimension abstractions.
+- Layout-direction support.
 - Declarative styling API.
-- Dimension abstractions.
-- Layout direction support.
 - Widget-based UI construction.
 - Custom painting pipeline.
 - Dirty-region rendering.
 - Background and foreground styling.
-- Border and border radius support.
+- Border and border-radius support.
 - Font scaling.
-- Element opacity control using an 8-bit value (`0–255`).
+- Element opacity control using an 8-bit value.
 
 Built-in widgets:
 
@@ -489,21 +448,23 @@ Built-in widgets:
 - `Button`
 - `List`
 
-### Keyboard Input
+A CSS-based styling layer is a future direction; the current source snapshot uses the existing Rust styling API and should not be mistaken for a completed CSS implementation.
+
+### Keyboard input
 
 - UEFI keyboard input.
 - Navigation events.
 - Selection confirmation.
 - Cancellation events.
-- Keyboard-driven boot menu navigation.
+- Keyboard-driven boot-menu navigation.
 
 ---
 
 ## Architecture
 
-The project is organized into independent subsystems to keep firmware interaction, graphics, UI logic, storage, and architecture-specific boot functionality separated.
+The project is organized into independent subsystems so firmware interaction, storage, architecture-specific memory management, Linux boot preparation, graphics, and UI logic can evolve separately.
 
-### Source Structure
+### Source structure
 
 ```text
 src/
@@ -554,11 +515,13 @@ src/
 │       │   ├── allocator.rs
 │       │   ├── error.rs
 │       │   ├── mod.rs
+│       │   ├── paging.rs
 │       │   └── region.rs
 │       │
 │       └── uefi/
 │           ├── memory_map.rs
-│           └── mod.rs
+│           ├── mod.rs
+│           └── page_table_memory.rs
 │
 ├── firmware/
 │   ├── mod.rs
@@ -588,7 +551,6 @@ src/
 │   ├── paint.rs
 │   ├── style.rs
 │   ├── tree.rs
-│   │
 │   └── widgets/
 │       ├── button.rs
 │       ├── label.rs
@@ -600,224 +562,71 @@ src/
 └── main.rs
 ```
 
-### Boot Architecture
+### Main subsystem boundaries
 
-The boot subsystem is divided into independent functional and architecture-specific modules.
-
-**`boot/efi/`**
-
-Responsible for EFI executable loading and chainloading through UEFI Boot Services.
-
-**`boot/storage/`**
-
-Responsible for storage discovery, block device access, filesystem volumes, GPT parsing, and Device Path handling.
-
-**`boot/x86_64/`**
-
-Contains functionality specific to the x86_64 architecture, including physical memory management, address-related abstractions, UEFI memory map processing, and Linux boot infrastructure.
-
-**`boot/x86_64/linux/`**
-
-Contains the Linux-specific boot implementation for x86_64.
-
-The Linux subsystem includes separate modules for:
-
-- Kernel image parsing.
-- Linux kernel header handling.
-- Linux Boot Protocol structures.
-- Boot parameter representation.
-- Kernel command-line handling.
-- E820 memory map generation.
-- Kernel physical placement.
-- Initrd physical placement.
-- Relocatable and fixed-address kernel allocation.
-- Kernel and initrd image copying.
-- Protocol-related error handling.
-
-**`boot/x86_64/linux/e820.rs`**
-
-Implements conversion and normalization of UEFI memory information into Linux-compatible E820 entries.
-
-**`boot/x86_64/uefi/`**
-
-Contains UEFI-specific x86_64 memory map functionality.
-
-The subsystem is responsible for capturing firmware memory descriptors, validating physical memory ranges, interpreting UEFI memory types and attributes, and exposing memory regions to other boot subsystems.
-
-**`boot/x86_64/uefi/memory_map.rs`**
-
-Implements the UEFI memory map snapshot and allocator memory region projection.
-
-**`boot/x86_64/linux/kernel_placement.rs`**
-
-Implements physical placement for x86_64 Linux `bzImage` kernels.
-
-The placement subsystem validates kernel metadata, determines the required memory size, and obtains a suitable physical allocation from `PhysicalPageAllocator`.
-
-Relocatable kernels may be placed at or above their preferred address while respecting the alignment constraints in the setup header.
-
-Non-relocatable kernels must be allocated at their exact preferred address.
-
-**`boot/x86_64/linux/initrd_placement.rs`**
-
-Implements physical memory placement for Linux initrd images.
-
-The placement subsystem validates the kernel's initrd requirements, calculates the required allocation, and searches for a suitable physical memory range.
-
-It supports above-4-GiB placement when allowed by the kernel header and applies the appropriate address limit when such placement is unavailable.
-
-**`boot/x86_64/memory/`**
-
-Contains architecture-specific physical memory management functionality.
-
-The memory subsystem is divided into the following modules:
-
-- `allocator.rs` — Physical page allocation, deallocation, reservation, and free range management.
-- `region.rs` — Physical memory region and range representations, including memory region classification.
-- `error.rs` — Structured errors for physical memory operations.
-- `mod.rs` — Memory subsystem module organization and public interfaces.
-
-The subsystem exposes the following primary types:
-
-| Type | Responsibility |
-|---|---|
-| `PhysicalPageAllocator` | Manages physical page allocation and deallocation. |
-| `AllocationRequest` | Defines allocation requirements and constraints. |
-| `AllocationStrategy` | Controls lowest-address or highest-address allocation. |
-| `PageAllocation` | Represents an allocated physical memory region. |
-| `MemoryRegion` | Represents a physical memory region with a specific type. |
-| `MemoryRegionKind` | Classifies physical memory regions. |
-| `PhysicalRange` | Represents a physical memory address range. |
-| `MemoryError` | Provides structured memory management errors. |
-
-The UEFI memory map subsystem exposes:
-
-| Type | Responsibility |
-|---|---|
-| `UefiMemoryMapSnapshot` | Stores a validated snapshot of UEFI memory descriptors. |
-| `UefiMemoryRegion` | Represents a physical region obtained from a UEFI descriptor. |
-| `UefiMemoryType` | Identifies the firmware memory type. |
-| `UefiMemoryMapError` | Provides structured memory map processing errors. |
-
-The Linux E820 subsystem exposes:
-
-| Type | Responsibility |
-|---|---|
-| `E820Map` | Builds and normalizes Linux E820 memory entries. |
-| `E820MapError` | Provides structured E820 conversion errors. |
-| `E820Entry` | Represents a Linux E820 memory region. |
-| `E820MemoryType` | Identifies the Linux E820 memory classification. |
-
-The Linux kernel placement subsystem exposes:
-
-| Type | Responsibility |
-|---|---|
-| `KernelPlacement` | Represents a kernel's selected physical memory placement and owns its allocation. |
-| `KernelPlacementError` | Provides structured errors for kernel placement and image-copy operations. |
-| `InitrdPlacement` | Represents an initrd's selected physical memory placement and owns its allocation. |
-| `InitrdPlacementError` | Provides structured errors for initrd placement and image-copy operations. |
-
-The physical page allocator supports:
-
-- Allocation of contiguous physical pages.
-- Configurable power-of-two alignment.
-- Minimum physical address constraints.
-- Exclusive maximum physical address constraints.
-- Lowest-address and highest-address allocation strategies.
-- Reservation of physical address ranges.
-- Deallocation of previously allocated pages.
-- Automatic merging of adjacent free ranges.
-- Allocation statistics and free range tracking.
-
-The default physical page size is 4096 bytes (4 KiB).
-
-Both kernel and initrd placement use this allocator to reserve page-aligned physical memory ranges.
-
-This separation allows architecture-specific memory management to evolve independently from the general boot infrastructure.
+- **`boot/efi/`** — EFI image loading and chainloading through UEFI Boot Services.
+- **`boot/storage/`** — storage discovery, block-device access, filesystem volumes, GPT parsing, and Device Path handling.
+- **`boot/x86_64/linux/`** — Linux kernel parsing, Boot Protocol structures, command-line handling, E820 generation, and kernel/initrd placement.
+- **`boot/x86_64/memory/`** — physical memory allocator, region abstractions, and generic page-table construction.
+- **`boot/x86_64/uefi/`** — UEFI-specific memory-map processing and UEFI-backed page-table frame storage.
+- **`graphics/`** — framebuffer, rendering, text, and compositing.
+- **`ui/`** — element tree, layout, styles, painting, and widgets.
+- **`runtime/`** — current experimental runtime and development harness; not the final runtime design.
 
 ---
 
-## Design Philosophy
+## Design principles
 
-### 1. Independent Components
+### 1. Subsystem isolation
 
-Each subsystem has its own responsibilities and public interfaces.
+Each subsystem has a defined responsibility and exposes interfaces to other components. Firmware-specific code is kept separate from Linux boot structures and architecture-specific memory logic.
 
-The graphics renderer does not depend on the UI tree, the UI tree does not directly interact with UEFI protocols, and boot management does not need to know how individual widgets are rendered.
+### 2. `no_std` environment
 
-Architecture-specific boot implementations are isolated from the general boot infrastructure.
+The library is built with `no_std` outside tests. It uses `core` and `alloc` where appropriate and explicitly manages firmware-facing operations and physical-memory resources.
 
-### 2. No Standard Library
+### 3. Explicit physical memory management
 
-The bootloader operates in a `no_std` environment.
+Physical memory allocation is handled by a dedicated allocator. Allocation requests describe page count, alignment, address boundaries, and allocation strategy. Firmware memory descriptors are validated and converted into internal memory regions before they are passed to the allocator.
 
-This means the project cannot rely on the usual operating system facilities and must explicitly manage firmware-facing operations and runtime requirements.
+### 4. Pluggable page-table storage
 
-The project uses Rust's `core` and `alloc` facilities where appropriate.
+`PageTableBuilder` is independent of the mechanism that allocates and accesses page-table frames. The `PageTableStorage` trait allows storage backends to be replaced or extended without rewriting page-table traversal and mapping logic.
 
-### 3. Minimal Dependencies
+### 5. Architecture-aware implementation
 
-The project uses Rust and the UEFI ecosystem while implementing its own higher-level infrastructure.
+The current implementation targets x86_64. CPU paging capabilities and virtual-address canonicality are checked using the selected paging mode. Other processor architectures are outside the current project scope.
 
-External dependencies are intentionally kept limited.
+### 6. Incremental development
 
-### 4. Rendering Efficiency
-
-The rendering pipeline supports region-based painting, allowing individual UI elements to be updated without repainting the entire framebuffer.
-
-This is particularly important in firmware environments where rendering performance and unnecessary framebuffer operations matter.
-
-### 5. Architecture Isolation
-
-Architecture-specific implementations are kept separate from general boot infrastructure.
-
-This allows platform-dependent functionality, such as Linux kernel loading and physical memory management, to be implemented without coupling it to unrelated boot subsystems.
-
-### 6. Explicit Physical Memory Management
-
-Physical memory allocation is implemented as an independent subsystem rather than relying on implicit allocation behavior.
-
-The physical page allocator tracks available memory ranges and active allocations explicitly.
-
-Allocation requests provide control over alignment, address boundaries, and allocation strategies.
-
-UEFI memory descriptors are validated and translated into internal memory regions before being supplied to the allocator.
-
-Linux E820 entries are generated independently from the UEFI snapshot and passed into Linux boot parameter construction.
-
-This design provides a foundation for deterministic physical memory placement and firmware-to-kernel memory handoff preparation.
+The project distinguishes working firmware functionality, implemented low-level infrastructure, experimental integration paths, and unfinished transitions. Page-table construction is not described as active hardware paging until the processor setup and handoff path are implemented.
 
 ---
 
-## Technology Stack
+## Technology stack
 
 | Component | Technology |
 |---|---|
 | Programming language | Rust |
-| Rust edition | 2024 |
-| Firmware interface | UEFI |
-| UEFI crate | `uefi` 0.35 |
-| Runtime | `no_std` |
-| Memory allocation | Rust `alloc` + custom physical page allocator |
+| Runtime model | `no_std` + `alloc` |
+| Current firmware target | UEFI |
+| Processor architecture | x86_64 |
+| Storage access | UEFI protocols |
+| Partition scheme | GPT |
 | Graphics | Custom software renderer |
 | UI | Custom declarative UI engine |
-| Storage | UEFI protocols |
-| Partition scheme | GPT |
-| Input | UEFI keyboard |
 | Physical memory management | Custom physical page allocator |
+| Paging formats | Four-level PML4 and five-level PML5 construction |
 | Firmware memory map | UEFI Memory Map |
 | Linux memory map | E820 |
 | Physical page size | 4 KiB |
-| Target architecture | x86_64 |
-| Linux support | Kernel parsing, Boot Protocol infrastructure, E820 conversion, kernel and initrd placement |
+| Linux support | Image parsing, Boot Protocol structures, E820 conversion, kernel/initrd placement |
 
 ---
 
-## Development Status
+## Development status
 
-SIOS Bootloader is under active development.
-
-The following table distinguishes implemented functionality from experimental integration and planned work.
+SIOS Bootloader is under active development. The table below describes the current implementation boundary represented by this source snapshot, with physical EFI chainloading validation noted separately.
 
 | Component | Status |
 |---|---|
@@ -825,6 +634,7 @@ The following table distinguishes implemented functionality from experimental in
 | UEFI runtime initialization | Implemented |
 | UEFI protocol discovery | Implemented |
 | Graphics Output Protocol integration | Implemented |
+| UEFI keyboard input | Implemented |
 | Storage discovery | Implemented |
 | Block I/O abstraction | Implemented |
 | Filesystem volume discovery | Implemented |
@@ -832,141 +642,113 @@ The following table distinguishes implemented functionality from experimental in
 | GPT parsing | Implemented |
 | Device Path parsing | Implemented |
 | EFI image loading | Implemented |
-| EFI chainloading | Implemented |
-| Boot configuration | Implemented |
-| Boot entry management | Implemented |
+| EFI chainloading | Implemented; tested on physical hardware |
+| Boot configuration and entry management | Implemented |
 | Linux kernel image parser (x86_64) | Implemented |
 | Linux kernel header parsing | Implemented |
-| Linux Boot Protocol infrastructure | Implemented |
-| Linux `boot_params` structures | Implemented |
+| Linux Boot Protocol structures | Implemented |
+| Linux `boot_params` builder | Implemented |
 | Kernel command-line validation | Implemented |
-| x86_64 address abstractions | Implemented |
-| Physical memory region representation | Implemented |
-| Physical memory range abstraction | Implemented |
+| Physical memory regions and ranges | Implemented |
 | Physical page allocator | Implemented |
-| Configurable physical page allocation | Implemented |
-| Physical memory range reservation | Implemented |
-| Physical page deallocation | Implemented |
-| Kernel physical memory placement | Implemented |
-| Initrd physical memory placement | Implemented |
-| Initrd image copying | Implemented |
-| Kernel and initrd boot parameter integration | Implemented |
-| UEFI memory map snapshot | Implemented |
-| UEFI memory descriptor validation | Implemented |
-| UEFI memory type classification | Implemented |
-| UEFI memory map allocator projection | Implemented |
-| UEFI Memory Map → E820 conversion | Implemented |
-| E820 memory type mapping | Implemented |
-| E820 sorting and normalization | Implemented |
-| E820 adjacent region merging | Implemented |
-| E820 overlap validation | Implemented |
-| Soft Reserved memory handling | Implemented |
+| Kernel physical placement | Implemented |
+| Initrd physical placement | Implemented |
+| Kernel and initrd image copying in staging path | Implemented in experimental path |
+| UEFI memory-map snapshot and validation | Implemented |
+| UEFI memory-map allocator projection | Implemented |
+| UEFI Memory Map to E820 conversion | Implemented |
+| E820 normalization and validation | Implemented |
 | E820 integration into Linux `boot_params` | Implemented |
-| Custom framebuffer renderer | Implemented |
-| Graphics and text rendering | Implemented |
-| Graphics compositor | Implemented |
-| Declarative UI tree | Implemented |
-| Layout engine | Implemented |
-| Styling system | Implemented |
-| Widget system | Implemented |
-| Keyboard navigation | Implemented |
-| Dirty-region rendering | Implemented |
-| Temporary kernel and initrd physical staging | Experimental |
-| Persistent physical kernel and initrd allocations | Planned |
-| Physical command-line placement | Planned |
-| Final boot parameter physical placement | Planned |
-| PML4 / PML5 page table construction | Planned |
-| UEFI `ExitBootServices` integration | Planned |
+| CPU paging-capability detection | Implemented |
+| PML4 page-table builder | Implemented |
+| PML5 page-table builder | Implemented |
+| 4 KiB page mapping and translation | Implemented |
+| Runtime page-table mapping validation | Experimental integration implemented |
+| Large-page mappings | Not implemented |
+| Loading page-table root into `CR3` | Planned |
+| Enabling / switching `CR4.LA57` | Planned |
+| UEFI `ExitBootServices()` integration | Planned |
+| Persistent kernel/initrd/page-table allocations through handoff | Planned |
+| Final Linux boot-parameter physical placement | Planned |
 | Native Linux kernel handoff | Planned |
+| Final runtime architecture | Planned |
+| CSS-based UI styling layer | Planned |
+| Legacy BIOS entry and boot path | Planned |
 | Persistent boot configuration | Planned |
-| Boot entry autodetection | Planned |
-| Advanced boot options | Planned |
+| Boot-entry autodetection | Planned |
 | Recovery environment | Planned |
-
-*Implementation status refers to the current development snapshot and does not imply production readiness.*
 
 ---
 
 ## Roadmap
 
-The long-term goal is to turn SIOS Bootloader into a complete native boot environment.
+### Phase 1 — UEFI foundation
 
-### Phase 1 - Firmware Infrastructure
-
-- [x] UEFI runtime initialization
-- [x] Storage device discovery
-- [x] Filesystem discovery
-- [x] GPT partition parsing
-- [x] Device Path handling
-- [x] EFI executable loading
+- [x] UEFI application entry point
+- [x] UEFI service initialization
+- [x] Storage and filesystem discovery
+- [x] GPT parsing and Device Path handling
+- [x] EFI image loading
 - [x] EFI chainloading
+- [x] Physical-hardware chainloading test
 
-### Phase 2 - Graphics and UI
+### Phase 2 — Graphics and UI foundation
 
 - [x] Framebuffer abstraction
 - [x] Custom renderer
-- [x] Bitmap font rendering
-- [x] Text rendering
+- [x] Bitmap font and text rendering
 - [x] Graphics compositor
 - [x] UI element tree
 - [x] Layout engine
-- [x] Styling system
+- [x] Styling API
 - [x] Widget system
 - [x] Keyboard navigation
-- [x] Partial framebuffer updates
+- [x] Dirty-region rendering
+- [ ] CSS-based styling layer
 
-### Phase 3 - Native Linux Boot (x86_64)
+### Phase 3 — Native Linux preparation (x86_64)
 
 - [x] Linux kernel image parsing
 - [x] Linux kernel header parsing
-- [x] Linux Boot Protocol infrastructure
-- [x] Linux `boot_params` structures
+- [x] Linux Boot Protocol structures
+- [x] Linux `boot_params` construction
 - [x] Kernel command-line validation
-- [x] x86_64 address abstractions
-- [x] Physical memory region representation
 - [x] Physical page allocator
-- [x] Physical memory range reservation
-- [x] Physical page deallocation
-- [x] Kernel physical memory placement
-- [x] Initrd physical memory placement
-- [x] Initrd image copying
-- [x] Kernel and initrd boot parameter integration
-- [x] UEFI memory map retrieval
-- [x] UEFI memory descriptor validation
-- [x] UEFI memory type classification
-- [x] UEFI memory map allocator projection
-- [x] UEFI Memory Map → E820 conversion
-- [x] E820 memory type mapping
-- [x] E820 sorting and normalization
-- [x] E820 adjacent region merging
-- [x] Soft Reserved memory handling
-- [x] E820 integration into Linux `boot_params`
-- [x] Temporary kernel and initrd physical staging
-- [ ] Persistent kernel and initrd physical allocations
-- [ ] Command-line physical memory placement
-- [ ] Final boot parameter placement
-- [ ] PML4 / PML5 page table construction
-- [ ] UEFI `ExitBootServices` integration
+- [x] Kernel physical placement
+- [x] Initrd physical placement
+- [x] Kernel and initrd staging copies
+- [x] UEFI memory-map capture and validation
+- [x] UEFI Memory Map to E820 conversion
+- [x] E820 normalization and integration
+- [x] CPU paging-capability detection
+- [x] PML4 page-table construction
+- [x] PML5 page-table construction
+- [x] Mapping and translation validation
+- [ ] Persistent allocations for final handoff
+- [ ] Final command-line and boot-parameter physical placement
+- [ ] UEFI `ExitBootServices()` integration
+- [ ] Processor paging-state transition
 - [ ] Native Linux kernel handoff
 
-### Phase 4 - Advanced Boot Environment
+### Phase 4 — Firmware and runtime expansion
 
+- [ ] Final runtime architecture
+- [ ] Legacy BIOS entry stage
+- [ ] BIOS disk and memory discovery
+- [ ] BIOS-to-long-mode transition
+- [ ] Shared boot-core interfaces for UEFI and BIOS
 - [ ] Persistent boot configuration
-- [ ] Boot entry autodetection
-- [ ] Advanced boot options
+- [ ] Boot-entry autodetection
 - [ ] Recovery environment
-- [ ] Improved diagnostics
-- [ ] Extended hardware support
+- [ ] Extended diagnostics
 
 ---
 
 ## Building
 
-The project uses Cargo.
+The current firmware target is `x86_64-unknown-uefi`.
 
-A compatible Rust toolchain and the appropriate UEFI target are required.
-
-Update Rust:
+Install or update the Rust toolchain:
 
 ```bash
 rustup update
@@ -984,39 +766,29 @@ Build the UEFI binary:
 cargo build --release --target x86_64-unknown-uefi
 ```
 
-The resulting EFI executable can be found under the corresponding Cargo target directory.
-
-**Note:** The exact build configuration, target features, and firmware setup depend on the project's current Cargo configuration.
+The exact build configuration and output artifact depend on the repository's Cargo manifest and target configuration.
 
 ## Testing
 
-The bootloader includes unit tests for its individual subsystems and integration logic.
-
-Run library tests:
+Run the library test suite:
 
 ```bash
 cargo test --lib
 ```
 
-The bootloader is intended to be tested in a UEFI environment.
-
-Recommended testing environments:
+Recommended environments:
 
 - QEMU with OVMF firmware.
 - UEFI-capable virtual machines.
 - Physical x86_64 hardware with UEFI firmware.
 
-Always test experimental bootloader changes in a virtual machine before using them on physical hardware.
+Test bootloader changes in a virtual machine before using them on physical hardware. Native kernel handoff and firmware-transition work should be treated as experimental until the full transition path is implemented and validated.
 
 ---
 
-## Part of the SIOS Ecosystem
+## Part of the SIOS ecosystem
 
-SIOS Bootloader is developed as part of **SIOS**, an independent operating system project.
-
-The broader SIOS ecosystem aims to provide a custom Linux-based operating system with independently developed system components and desktop infrastructure.
-
-SIOS Bootloader is intended to become the foundation of its boot infrastructure.
+SIOS Bootloader is developed as part of **SIOS**, an independent operating-system project. It is intended to provide the boot infrastructure for the wider SIOS ecosystem.
 
 ---
 
