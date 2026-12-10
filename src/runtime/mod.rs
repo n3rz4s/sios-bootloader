@@ -1,6 +1,6 @@
 use alloc::{format, string::String, vec::Vec};
 
-use core::{cell::RefCell, fmt::Write, ptr::NonNull};
+use core::{cell::RefCell, fmt::Write};
 
 use uefi::{Status, boot, helpers, proto::console::text::Input, system};
 
@@ -12,7 +12,7 @@ use crate::{
         InitrdPlacement, KernelCommandLine, KernelPlacement, LinuxKernelImage, LinuxNativeTarget,
         MemoryRegion, PAGE_SIZE, PageTableBuilder, PageTableError, PageTableFlags,
         PageTableStorage, PagingCapabilities, PagingMode, PhysicalAddress, PhysicalPageAllocator,
-        SetupHeader, StorageManager, UefiMemoryMapSnapshot, UefiPageTableMemory,
+        SetupHeader, StorageManager, UefiMemoryMapSnapshot, UefiPageBuffer, UefiPageTableMemory,
     },
     firmware,
     graphics::{Color, FrameBuffer, Rect, Renderer},
@@ -42,6 +42,11 @@ struct BootUi {
 }
 
 fn report_error(message: &str, status: Status) {
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[SIOS][ERROR] {} (status: {:?})",
+        message, status,
+    ));
+
     system::with_stdout(|stdout| {
         let _ = stdout.clear();
 
@@ -253,18 +258,26 @@ fn load_native_boot_request(
 
     let kernel_path = target.kernel_path().as_str();
 
-    let kernel_bytes = read_unique_storage_file(
-        storage,
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[NATIVE]: Reading kernel: {}",
         kernel_path,
-        MAX_KERNEL_SIZE,
-        "Kernel",
-    )?;
+    ));
 
-    let initrd_bytes = read_initrd_bundle(
-        storage,
-        target,
-        MAX_INITRD_SIZE,
-    )?;
+    let kernel_bytes = read_unique_storage_file(storage, kernel_path, MAX_KERNEL_SIZE, "Kernel")?;
+
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[NATIVE]: Kernel loaded: {} bytes",
+        kernel_bytes.len(),
+    ));
+
+    crate::boot::x86_64::serial::write_line(format_args!("[NATIVE]: Reading initrd...",));
+
+    let initrd_bytes = read_initrd_bundle(storage, target, MAX_INITRD_SIZE)?;
+
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[NATIVE]: Initrd loaded: {} bytes",
+        initrd_bytes.len(),
+    ));
 
     Ok(NativeBootRequest {
         kernel_bytes,
@@ -362,165 +375,44 @@ struct NativeBootPreparation {
     kernel: KernelPlacement,
     initrd: Option<InitrdPlacement>,
     boot_params: BootParams,
-    command_line_size: usize,
 }
 
-fn efi_soft_reserve_enabled(command_line: &KernelCommandLine) -> bool {
-    for argument in command_line
-        .as_bytes()
-        .split(|byte| *byte == b' ' || *byte == b'\t')
-    {
-        let Some(options) = argument.strip_prefix(b"efi=") else {
-            continue;
-        };
+struct PreparedNativeLinuxHandoff {
+    boot_params: BootParams,
 
-        if options
-            .split(|byte| *byte == b',')
-            .any(|option| option == b"nosoftreserve")
-        {
-            return false;
-        }
-    }
+    zero_page: UefiPageBuffer,
+    _kernel_pages: UefiPageBuffer,
+    _initrd_pages: Option<UefiPageBuffer>,
+    _command_line_pages: UefiPageBuffer,
+    _stack_pages: UefiPageBuffer,
 
-    true
+    _page_table_memory: UefiPageTableMemory,
+
+    cr3: PhysicalAddress,
+    entry_point: PhysicalAddress,
+    stack_top: u64,
 }
 
-fn efi_soft_reserve_enabled_from_str(
-    command_line: &str,
-) -> bool {
+fn __sios_uefi_efi_soft_reserve_enabled(command_line: &str) -> bool {
     for argument in command_line.split_ascii_whitespace() {
         let Some(options) = argument.strip_prefix("efi=") else {
             continue;
         };
 
-        if options
-            .split(',')
-            .any(|option| option == "nosoftreserve")
-        {
+        if options.split(',').any(|option| option == "nosoftreserve") {
             return false;
         }
     }
-    
+
     true
 }
 
-fn __sios_x86_64_exit_boot_services_stage(
-    request: NativeBootRequest,
-) -> Status {
-    const FINAL_MAP_CAPACITY: usize = 4096;
-
-    let soft_reserve_enabled = 
-        efi_soft_reserve_enabled_from_str(
-            &request.command_line,
-        );
-
-    let mut final_memory_map = match UefiMemoryMapSnapshot::with_capacity(
-        FINAL_MAP_CAPACITY,
-    ) {
-        Ok(snapshot) => snapshot,
-
-        Err(error) => {
-            report_error(
-                &format!(
-                    "Final EFI memory map reservation failed: {:?}",
-                    error,
-                ),
-                Status::OUT_OF_RESOURCES,
-            );
-
-            return Status::OUT_OF_RESOURCES;
-        }
-    };
-
-    let mut final_e820_map = match E820Map::with_capacity(
-        FINAL_MAP_CAPACITY,
-    ) {
-        Ok(map) => map,
-
-        Err(error) => {
-            report_error(
-                &format!(
-                    "Final E820 buffer reservation failed: {:?}",
-                    error,
-                ),
-                Status::OUT_OF_RESOURCES,
-            );
-
-            return Status::OUT_OF_RESOURCES;
-        }
-    };
-
-    let stage_result = stage_native_kernel_in_uefi_memory(
-        &request.kernel_bytes,
-        &request.initrd_bytes,
-        &request.command_line,
-    );
-
-    if !stage_result.starts_with("PHYS STAGE OK") {
-        report_error(
-            &stage_result,
-            Status::ABORTED,
-        );
-
-        return Status::ABORTED;
-    }
-
-    drop(stage_result);
-    drop(request);
-
-    report_error(
-        "SIOS: Native stage validated. Exiting UEFI Boot Services.",
-        Status::SUCCESS,
-    );
-
-    let final_map = unsafe {
-        crate::boot::x86_64::uefi::__sios_uefi_exit_boot_services()
-    };
-
-    if final_memory_map
-        .capture(final_map.entries())
-        .is_err()
-    {
-        unsafe {
-            crate::boot::x86_64::cpu::__sios_x86_64_halt();
-        }
-    }
-
-    if final_e820_map
-        .build_from_uefi_map(
-            &final_memory_map,
-            soft_reserve_enabled,
-        )
-        .is_err()
-    {
-        unsafe {
-            crate::boot::x86_64::cpu::__sios_x86_64_halt();
-        }
-    }
-
-    if final_e820_map.is_empty()
-        || final_e820_map.len() > 128
-    {
-        unsafe {
-            crate::boot::x86_64::cpu::__sios_x86_64_halt();
-        }
-    }
-
-    core::mem::forget(final_map);
-    core::mem::forget(final_memory_map);
-    core::mem::forget(final_e820_map);
-
-    unsafe {
-        crate::boot::x86_64::cpu::__sios_x86_64_halt();
-    }
-}
-
-fn prepare_native_boot(
+fn __sios_x86_64_prepare_native_boot_params(
     kernel_bytes: &[u8],
     initrd_bytes: &[u8],
     header: &SetupHeader,
-    command_line: &KernelCommandLine,
-    e820_entries: &[E820Entry],
+    command_line_address: PhysicalAddress,
+    acpi_rsdp_address: Option<PhysicalAddress>,
     allocator: &mut PhysicalPageAllocator,
 ) -> Result<NativeBootPreparation, String> {
     let kernel = KernelPlacement::allocate(kernel_bytes, header, allocator)
@@ -542,6 +434,12 @@ fn prepare_native_boot(
         .set_kernel_placement(kernel.load_address(), kernel.alignment() as u32)
         .map_err(|error| format!("Kernel Boot Params failed: {:?}", error))?;
 
+    builder
+        .set_command_line_address(command_line_address)
+        .map_err(|error| format!("Command line Boot Params failed: {:?}", error))?;
+
+    builder.set_acpi_rsdp_address(acpi_rsdp_address);
+
     match initrd.as_ref() {
         Some(initrd) => {
             builder
@@ -556,14 +454,14 @@ fn prepare_native_boot(
         }
     }
 
-    builder
-        .set_e820_entries(e820_entries)
-        .map_err(|error| format!("E820 Boot Params failed: {:?}", error,))?;
-
     let boot_params = builder.build();
 
     if boot_params.sentinel() != 0 || boot_params.boot_signature() != 0xAA55 {
         return Err(String::from("Boot Params validation failed."));
+    }
+
+    if boot_params.command_line_address() != command_line_address {
+        return Err(String::from("Command line Boot Params mismatch."));
     }
 
     if let Some(initrd) = initrd.as_ref() {
@@ -578,422 +476,651 @@ fn prepare_native_boot(
         kernel,
         initrd,
         boot_params,
-        command_line_size: command_line.len(),
     })
 }
 
-struct UefiPageBuffer {
-    pointer: NonNull<u8>,
-    page_count: usize,
-    byte_len: usize,
-}
+fn __sios_x86_64_range_covered_by_uefi_map(
+    memory_map: &UefiMemoryMapSnapshot,
+    start: u64,
+    length: u64,
+) -> bool {
+    if length == 0 {
+        return false;
+    }
 
-impl UefiPageBuffer {
-    fn allocate_at(address: PhysicalAddress, page_count: u64) -> Result<Self, Status> {
-        let page_count = usize::try_from(page_count).map_err(|_| Status::OUT_OF_RESOURCES)?;
+    let Some(end) = start.checked_add(length) else {
+        return false;
+    };
 
-        let byte_len = page_count
-            .checked_mul(PAGE_SIZE as usize)
-            .ok_or(Status::OUT_OF_RESOURCES)?;
+    let mut cursor = start;
 
-        let pointer = boot::allocate_pages(
-            boot::AllocateType::Address(address.as_u64()),
-            boot::MemoryType::LOADER_DATA,
-            page_count,
-        )
-        .map_err(|error| error.status())?;
+    while cursor < end {
+        let Some(region) = memory_map
+            .regions()
+            .iter()
+            .find(|region| cursor >= region.physical_start() && cursor < region.end_exclusive())
+        else {
+            return false;
+        };
 
-        if pointer.as_ptr() as u64 != address.as_u64() {
-            let _ = unsafe { boot::free_pages(pointer, page_count) };
+        let next = region.end_exclusive().min(end);
 
-            return Err(Status::ABORTED);
+        if next <= cursor {
+            return false;
         }
 
-        Ok(Self {
-            pointer,
-            page_count,
-            byte_len,
-        })
+        cursor = next;
     }
 
-    fn as_mut_slice(&mut self) -> &mut [u8] {
-        unsafe { core::slice::from_raw_parts_mut(self.pointer.as_ptr(), self.byte_len) }
-    }
+    true
 }
 
-impl Drop for UefiPageBuffer {
-    fn drop(&mut self) {
-        let _ = unsafe { boot::free_pages(self.pointer, self.page_count) };
-    }
-}
-
-fn map_identity_range_and_verify<S: PageTableStorage>(
+fn __sios_x86_64_map_identity_range_and_verify(
     builder: &mut PageTableBuilder,
-    storage: &mut S,
+    storage: &mut UefiPageTableMemory,
     label: &str,
     start: PhysicalAddress,
     length: u64,
+    flags: PageTableFlags,
 ) -> Result<(), String> {
-    if length == 0 {
-        return Err(format!("{} range is empty.", label));
+    if length == 0 || start.as_u64() % PAGE_SIZE != 0 || length % PAGE_SIZE != 0 {
+        return Err(format!("{} range is empty or unaligned.", label,));
     }
 
-    builder
-        .map_identity_range(storage, start, length, PageTableFlags::WRITABLE)
-        .map_err(|error| format!("{} mapping failed: {:?}", label, error,))?;
-
-    let last_offset = length
-        .checked_sub(1)
-        .ok_or_else(|| format!("{} range is empty.", label))?;
-
-    let last = start
-        .checked_add(last_offset)
+    let end = start
+        .as_u64()
+        .checked_add(length)
         .ok_or_else(|| format!("{} range overflow.", label))?;
 
-    let middle = start
-        .checked_add(length / 2)
-        .ok_or_else(|| format!("{} midpoint overflow.", label))?;
+    let mut offset = 0u64;
 
-    let addresses = [start.as_u64(), middle.as_u64(), last.as_u64()];
+    while offset < length {
+        let virtual_address = start
+            .as_u64()
+            .checked_add(offset)
+            .ok_or_else(|| format!("{} address overflow.", label))?;
 
-    for virtual_address in addresses {
-        let translation = builder
+        match builder
             .translate(storage, virtual_address)
             .map_err(|error| {
                 format!(
                     "{} translation failed at {:#x}: {:?}",
                     label, virtual_address, error,
                 )
-            })?
-            .ok_or_else(|| format!("{} mapping missing at {:#x}.", label, virtual_address,))?;
+            })? {
+            Some(translation) => {
+                if translation.physical_address().as_u64() != virtual_address {
+                    return Err(format!(
+                        "{} has conflicting mapping at {:#x}.",
+                        label, virtual_address,
+                    ));
+                }
 
-        let expected = PhysicalAddress::new(virtual_address);
+                if !translation.flags().contains(flags) {
+                    return Err(format!(
+                        "{} has incompatible page flags at {:#x}.",
+                        label, virtual_address,
+                    ));
+                }
+            }
 
-        if translation.physical_address() != expected {
-            return Err(format!(
-                "{} translation mismatch at {:#x}: expected {:#x}, got {:#x}.",
-                label,
-                virtual_address,
-                expected.as_u64(),
-                translation.physical_address().as_u64(),
-            ));
+            None => {
+                builder
+                    .map_page(
+                        storage,
+                        virtual_address,
+                        PhysicalAddress::new(virtual_address),
+                        flags,
+                    )
+                    .map_err(|error| {
+                        format!(
+                            "{} mapping failed at {:#x}: {:?}",
+                            label, virtual_address, error,
+                        )
+                    })?;
+
+                let translation = builder
+                    .translate(storage, virtual_address)
+                    .map_err(|error| {
+                        format!(
+                            "{} verification failed at {:#x}: {:?}",
+                            label, virtual_address, error,
+                        )
+                    })?
+                    .ok_or_else(|| {
+                        format!("{} mapping missing at {:#x}.", label, virtual_address,)
+                    })?;
+
+                if translation.physical_address().as_u64() != virtual_address {
+                    return Err(format!(
+                        "{} identity mapping mismatch at {:#x}.",
+                        label, virtual_address,
+                    ));
+                }
+
+                if !translation.flags().contains(flags) {
+                    return Err(format!(
+                        "{} mapped with incorrect flags at {:#x}.",
+                        label, virtual_address,
+                    ));
+                }
+            }
         }
+
+        offset += PAGE_SIZE;
+    }
+
+    if start.as_u64() >= end {
+        return Err(format!("{} has invalid range.", label));
     }
 
     Ok(())
 }
 
-#[derive(Debug, Clone, Copy)]
-struct NativePageTableProbe {
-    pml4_tables: usize,
-    pml5_tables: usize,
-    total_tables: usize,
-}
-
-fn build_native_page_table_probe(
-    storage: &mut UefiPageTableMemory,
-    kernel: &KernelPlacement,
-    initrd: Option<&InitrdPlacement>,
-    physical_address_bits: u8,
-) -> Result<NativePageTableProbe, String> {
-    const PML5_ONLY_ALIAS: u64 = 0x00F0_0000_0000_0000;
-
-    let mut pml4 = PageTableBuilder::new(storage, PagingMode::FourLevel, physical_address_bits)
-        .map_err(|error| format!("PML4 initialization failed: {:?}", error,))?;
-
-    map_identity_range_and_verify(
-        &mut pml4,
-        storage,
-        "PML4 kernel",
-        kernel.load_address(),
-        kernel.allocation_size(),
-    )?;
-
-    if let Some(initrd) = initrd {
-        map_identity_range_and_verify(
-            &mut pml4,
-            storage,
-            "PML4 initrd",
-            initrd.address(),
-            initrd.allocation_size(),
-        )?;
-    }
-
-    match pml4.translate(storage, PML5_ONLY_ALIAS) {
-        Err(PageTableError::InvalidVirtualAddress) => {}
-
-        Ok(_) => {
-            return Err(String::from(
-                "PML4 accepted a non-canonical 48-bit address.",
-            ));
-        }
-
-        Err(error) => {
-            return Err(format!("PML4 canonical-address check failed: {:?}", error,));
-        }
-    }
-
-    let pml4_tables = pml4.table_count();
-
-    let mut pml5 = PageTableBuilder::new(storage, PagingMode::FiveLevel, physical_address_bits)
-        .map_err(|error| format!("PML5 initialization failed: {:?}", error,))?;
-
-    map_identity_range_and_verify(
-        &mut pml5,
-        storage,
-        "PML5 kernel",
-        kernel.load_address(),
-        kernel.allocation_size(),
-    )?;
-
-    if let Some(initrd) = initrd {
-        map_identity_range_and_verify(
-            &mut pml5,
-            storage,
-            "PML5 initrd",
-            initrd.address(),
-            initrd.allocation_size(),
-        )?;
-    }
-
-    pml5.map_page(
-        storage,
-        PML5_ONLY_ALIAS,
-        kernel.load_address(),
-        PageTableFlags::WRITABLE,
-    )
-    .map_err(|error| format!("PML5 high mapping failed: {:?}", error,))?;
-
-    let alias_translation = pml5
-        .translate(storage, PML5_ONLY_ALIAS)
-        .map_err(|error| format!("PML5 high translation failed: {:?}", error,))?
-        .ok_or_else(|| String::from("PML5 high mapping was not found."))?;
-
-    if alias_translation.physical_address() != kernel.load_address() {
-        return Err(String::from(
-            "PML5 high mapping translated to an incorrect physical address.",
-        ));
-    }
-
-    let pml5_tables = pml5.table_count();
-
-    Ok(NativePageTableProbe {
-        pml4_tables,
-        pml5_tables,
-        total_tables: storage.allocated_table_count(),
-    })
-}
-
-fn stage_native_kernel_in_uefi_memory(
-    kernel_bytes: &[u8],
-    initrd_bytes: &[u8],
-    command_line_value: &str,
-) -> String {
+fn __sios_x86_64_prepare_native_linux_handoff(
+    request: NativeBootRequest,
+) -> Result<PreparedNativeLinuxHandoff, String> {
     const MAX_MEMORY_DESCRIPTORS: usize = 1024;
-    const MAX_PHYSICAL_ALLOCATORS: usize = 2;
+    const MAX_PHYSICAL_ALLOCATIONS: usize = 8;
     const MAX_PAGE_TABLE_FRAMES: usize = 2048;
 
-    let image = match LinuxKernelImage::parse(kernel_bytes) {
-        Ok(image) => image,
-        Err(error) => {
-            return format!("Kernel parse failed: {:?}", error,);
-        }
-    };
+    const TRANSITION_STACK_PAGES: u64 = 4;
+    const FOUR_GIB: u64 = 1u64 << 32;
 
-    if let Err(error) = image.validate_native_x86_64() {
-        return format!("Unsupported Linux kernel: {:?}", error,);
-    }
+    const CR4_PAE: u64 = 1 << 5;
+    const CR4_LA57: u64 = 1 << 12;
+
+    const LEGACY_LOW_MEMORY_END: u64 = 0xA0000;
+
+    let NativeBootRequest {
+        kernel_bytes,
+        initrd_bytes,
+        command_line: command_line_value,
+    } = request;
+
+    let image = LinuxKernelImage::parse(&kernel_bytes)
+        .map_err(|error| format!("Kernel parse failed: {:?}", error))?;
+
+    image
+        .validate_native_x86_64()
+        .map_err(|error| format!("Unsupported Linux kernel: {:?}", error))?;
 
     let header = image.header();
 
-    let command_line = match KernelCommandLine::new(command_line_value, header) {
-        Ok(command_line) => command_line,
-        Err(error) => {
-            return format!("Command line validation failed: {:?}", error,);
-        }
-    };
+    let command_line = KernelCommandLine::new(&command_line_value, header)
+        .map_err(|error| format!("Command line validation failed: {:?}", error))?;
 
     let mut memory_regions: Vec<MemoryRegion> = Vec::new();
 
-    if memory_regions
+    memory_regions
         .try_reserve_exact(MAX_MEMORY_DESCRIPTORS)
-        .is_err()
-    {
-        return String::from("Cannot reserve allocator memory map buffer.");
-    }
+        .map_err(|_| String::from("Cannot reserve allocator memory map buffer."))?;
 
-    let mut uefi_memory_map = match UefiMemoryMapSnapshot::with_capacity(MAX_MEMORY_DESCRIPTORS) {
-        Ok(snapshot) => snapshot,
-        Err(error) => {
-            return format!("Cannot reserve UEFI memory map snapshot: {:?}", error,);
-        }
-    };
-
-    let mut e820_map = match E820Map::with_capacity(MAX_MEMORY_DESCRIPTORS) {
-        Ok(map) => map,
-        Err(error) => {
-            return format!("Cannot reserve E820 map buffer: {:?}", error,);
-        }
-    };
+    let mut uefi_memory_map = UefiMemoryMapSnapshot::with_capacity(MAX_MEMORY_DESCRIPTORS)
+        .map_err(|error| format!("Cannot reserve UEFI memory map: {:?}", error))?;
 
     let mut allocator =
-        match PhysicalPageAllocator::with_capacity(MAX_MEMORY_DESCRIPTORS, MAX_PHYSICAL_ALLOCATORS)
-        {
-            Ok(allocator) => allocator,
-            Err(error) => {
-                return format!("Physical allocator init failed: {:?}", error,);
-            }
-        };
+        PhysicalPageAllocator::with_capacity(MAX_MEMORY_DESCRIPTORS, MAX_PHYSICAL_ALLOCATIONS)
+            .map_err(|error| format!("Physical allocator init failed: {:?}", error))?;
 
-    let paging_capabilities = match PagingCapabilities::detect() {
-        Ok(capabilities) => capabilities,
-        Err(error) => {
-            return format!("CPU paging capabilities detection failed: {:?}", error,);
-        }
-    };
-
-    let mut page_table_memory = match UefiPageTableMemory::with_capacity(MAX_PAGE_TABLE_FRAMES) {
-        Ok(storage) => storage,
-        Err(error) => {
-            return format!("Page-table storage initialization failed: {:?}", error,);
-        }
-    };
-
-    let memory_map = match boot::memory_map(boot::MemoryType::LOADER_DATA) {
-        Ok(memory_map) => memory_map,
-        Err(error) => {
-            return format!("UEFI memory map failed: {:?}", error.status(),);
-        }
-    };
+    let memory_map = boot::memory_map(boot::MemoryType::LOADER_DATA)
+        .map_err(|error| format!("UEFI memory map failed: {:?}", error.status()))?;
 
     let descriptor_count = memory_map.len();
 
     if descriptor_count > MAX_MEMORY_DESCRIPTORS {
-        return format!(
+        return Err(format!(
             "UEFI memory map has too many descriptors: {}",
             descriptor_count,
-        );
+        ));
     }
 
-    if let Err(error) = uefi_memory_map.capture(memory_map.entries()) {
-        return format!("UEFI memory map validation failed: {:?}", error,);
-    }
+    uefi_memory_map
+        .capture(memory_map.entries())
+        .map_err(|error| format!("UEFI memory map validation failed: {:?}", error))?;
 
     drop(memory_map);
 
-    let soft_reserve_enabled = efi_soft_reserve_enabled(&command_line);
+    uefi_memory_map
+        .write_allocator_regions(&mut memory_regions)
+        .map_err(|error| format!("Allocator memory map construction failed: {:?}", error))?;
 
-    if let Err(error) = e820_map.build_from_uefi_map(&uefi_memory_map, soft_reserve_enabled) {
-        return format!("Linux E820 map construction failed: {:?}", error,);
-    }
+    allocator
+        .initialize_from_regions(&mut memory_regions)
+        .map_err(|error| format!("Physical memory map rejected: {:?}", error))?;
 
-    if let Err(error) = uefi_memory_map.write_allocator_regions(&mut memory_regions) {
-        return format!("Allocator memory map construction failed: {:?}", error,);
-    }
+    let command_line_bytes = command_line.as_bytes_with_nul();
 
-    if let Err(error) = allocator.initialize_from_regions(&mut memory_regions) {
-        return format!("Physical memory map rejected: {:?}", error,);
-    }
+    let command_line_length = u64::try_from(command_line_bytes.len())
+        .map_err(|_| String::from("Command line length overflow."))?;
 
-    let prepared = match prepare_native_boot(
-        kernel_bytes,
-        initrd_bytes,
-        header,
-        &command_line,
-        e820_map.entries(),
+    let command_line_pages = command_line_length
+        .checked_add(PAGE_SIZE - 1)
+        .ok_or_else(|| String::from("Command line page count overflow."))?
+        / PAGE_SIZE;
+
+    let command_line_max = if header.supports_above_4g() {
+        None
+    } else {
+        Some(PhysicalAddress::new(FOUR_GIB))
+    };
+
+    let mut command_line_buffer = UefiPageBuffer::__sios_uefi_allocate_from_allocator(
         &mut allocator,
-    ) {
-        Ok(prepared) => prepared,
-        Err(error) => return error,
-    };
+        command_line_pages.max(1),
+        command_line_max,
+    )
+    .map_err(|error| format!("Command line page allocation failed: {:?}", error))?;
 
-    let mut kernel_pages = match UefiPageBuffer::allocate_at(
-        prepared.kernel.load_address(),
-        prepared.kernel.page_count(),
-    ) {
-        Ok(pages) => pages,
-        Err(status) => {
-            return format!("UEFI kernel page allocation failed: {:?}", status,);
-        }
-    };
+    command_line_buffer.as_mut_slice()[..command_line_bytes.len()]
+        .copy_from_slice(command_line_bytes);
 
-    let mut initrd_pages = match prepared.initrd.as_ref() {
-        Some(initrd) => match UefiPageBuffer::allocate_at(initrd.address(), initrd.page_count()) {
-            Ok(pages) => Some(pages),
-            Err(status) => {
-                return format!("UEFI initrd page allocation failed: {:?}", status,);
-            }
-        },
+    let mut zero_page =
+        UefiPageBuffer::__sios_uefi_allocate_from_allocator(&mut allocator, 1, None)
+            .map_err(|error| format!("Zero Page allocation failed: {:?}", error))?;
+
+    let stack_pages = UefiPageBuffer::__sios_uefi_allocate_from_allocator(
+        &mut allocator,
+        TRANSITION_STACK_PAGES,
+        None,
+    )
+    .map_err(|error| format!("Transition stack allocation failed: {:?}", error))?;
+
+    let acpi_rsdp_address = crate::boot::x86_64::uefi::__sios_uefi_find_acpi_rsdp();
+
+    let prepared = __sios_x86_64_prepare_native_boot_params(
+        &kernel_bytes,
+        &initrd_bytes,
+        header,
+        command_line_buffer.physical_address(),
+        acpi_rsdp_address,
+        &mut allocator,
+    )?;
+
+    let NativeBootPreparation {
+        kernel,
+        initrd,
+        boot_params,
+    } = prepared;
+
+    let mut kernel_pages =
+        UefiPageBuffer::__sios_uefi_allocate_at(kernel.load_address(), kernel.page_count())
+            .map_err(|error| format!("UEFI kernel page allocation failed: {:?}", error))?;
+
+    let mut initrd_pages = match initrd.as_ref() {
+        Some(initrd) => Some(
+            UefiPageBuffer::__sios_uefi_allocate_at(initrd.address(), initrd.page_count())
+                .map_err(|error| format!("UEFI initrd page allocation failed: {:?}", error))?,
+        ),
+
         None => None,
     };
 
-    if let Err(error) = prepared
-        .kernel
-        .copy_into(kernel_bytes, kernel_pages.as_mut_slice())
-    {
-        return format!("Kernel physical copy failed: {:?}", error);
-    }
+    kernel
+        .copy_into(&kernel_bytes, kernel_pages.as_mut_slice())
+        .map_err(|error| format!("Kernel physical copy failed: {:?}", error))?;
 
-    if let (Some(initrd), Some(pages)) = (prepared.initrd.as_ref(), initrd_pages.as_mut()) {
-        if let Err(error) = initrd.copy_into(initrd_bytes, pages.as_mut_slice()) {
-            return format!("Initrd physical copy failed: {:?}", error);
+    if let (Some(initrd_placement), Some(initrd_buffer)) = (initrd.as_ref(), initrd_pages.as_mut())
+    {
+        initrd_placement
+            .copy_into(&initrd_bytes, initrd_buffer.as_mut_slice())
+            .map_err(|error| format!("Initrd physical copy failed: {:?}", error))?;
+
+        if initrd_placement.address() != initrd_buffer.physical_address() {
+            return Err(String::from("Initrd physical allocation mismatch."));
         }
     }
 
-    let page_table_probe = match build_native_page_table_probe(
+    zero_page.as_mut_slice()[..BootParams::SIZE].copy_from_slice(boot_params.as_bytes());
+
+    let paging_capabilities = PagingCapabilities::__sios_x86_64_detect_paging_capabilities()
+        .map_err(|error| format!("CPU paging capability detection failed: {:?}", error))?;
+
+    let cr4 = unsafe { crate::boot::x86_64::cpu::__sios_x86_64_read_cr4() };
+
+    if cr4 & CR4_PAE == 0 {
+        return Err(String::from("UEFI long mode is active without CR4.PAE."));
+    }
+
+    let paging_mode = if cr4 & CR4_LA57 != 0 {
+        if !paging_capabilities.supports_five_level_paging() {
+            return Err(String::from(
+                "CR4.LA57 is active but CPUID does not report LA57 support.",
+            ));
+        }
+
+        PagingMode::FiveLevel
+    } else {
+        PagingMode::FourLevel
+    };
+
+    let mut page_table_memory = UefiPageTableMemory::with_capacity(MAX_PAGE_TABLE_FRAMES)
+        .map_err(|error| format!("Page-table storage initialization failed: {:?}", error))?;
+
+    let mut page_tables = PageTableBuilder::new(
         &mut page_table_memory,
-        &prepared.kernel,
-        prepared.initrd.as_ref(),
+        paging_mode,
         paging_capabilities.physical_address_bits(),
+    )
+    .map_err(|error| format!("Page-table root creation failed: {:?}", error))?;
+
+    __sios_x86_64_map_identity_range_and_verify(
+        &mut page_tables,
+        &mut page_table_memory,
+        "Linux legacy low memory (BDA + EBDA)",
+        PhysicalAddress::new(0x0000),
+        LEGACY_LOW_MEMORY_END,
+        PageTableFlags::WRITABLE,
+    )?;
+
+    __sios_x86_64_map_identity_range_and_verify(
+        &mut page_tables,
+        &mut page_table_memory,
+        "Linux kernel init_size",
+        kernel.load_address(),
+        kernel.allocation_size(),
+        PageTableFlags::WRITABLE,
+    )?;
+
+    if let Some(initrd_buffer) = initrd_pages.as_ref() {
+        __sios_x86_64_map_identity_range_and_verify(
+            &mut page_tables,
+            &mut page_table_memory,
+            "Linux initrd",
+            initrd_buffer.physical_address(),
+            initrd_buffer.byte_len() as u64,
+            PageTableFlags::WRITABLE,
+        )?;
+    }
+
+    __sios_x86_64_map_identity_range_and_verify(
+        &mut page_tables,
+        &mut page_table_memory,
+        "Linux Zero Page",
+        zero_page.physical_address(),
+        zero_page.byte_len() as u64,
+        PageTableFlags::WRITABLE,
+    )?;
+
+    __sios_x86_64_map_identity_range_and_verify(
+        &mut page_tables,
+        &mut page_table_memory,
+        "Linux command line",
+        command_line_buffer.physical_address(),
+        command_line_buffer.byte_len() as u64,
+        PageTableFlags::WRITABLE,
+    )?;
+
+    __sios_x86_64_map_identity_range_and_verify(
+        &mut page_tables,
+        &mut page_table_memory,
+        "Linux transition stack",
+        stack_pages.physical_address(),
+        stack_pages.byte_len() as u64,
+        PageTableFlags::WRITABLE,
+    )?;
+
+    if let Some(rsdp_address) = acpi_rsdp_address {
+        const ACPI_RSDP_SIZE: u64 = 36;
+
+        let page_offset = rsdp_address.as_u64() & (PAGE_SIZE - 1);
+
+        let covered_length = page_offset
+            .checked_add(ACPI_RSDP_SIZE)
+            .ok_or_else(|| String::from("ACPI RSDP range overflow."))?;
+
+        let mapped_length = covered_length
+            .checked_add(PAGE_SIZE - 1)
+            .ok_or_else(|| String::from("ACPI RSDP mapping size overflow."))?
+            / PAGE_SIZE
+            * PAGE_SIZE;
+
+        let mapped_start = PhysicalAddress::new(rsdp_address.as_u64() & !(PAGE_SIZE - 1));
+
+        if !__sios_x86_64_range_covered_by_uefi_map(
+            &uefi_memory_map,
+            mapped_start.as_u64(),
+            mapped_length,
+        ) {
+            return Err(String::from(
+                "ACPI RSDP is outside the captured UEFI memory map.",
+            ));
+        }
+
+        __sios_x86_64_map_identity_range_and_verify(
+            &mut page_tables,
+            &mut page_table_memory,
+            "ACPI RSDP",
+            mapped_start,
+            mapped_length,
+            PageTableFlags::EMPTY,
+        )?;
+    }
+
+    let (trampoline_start, trampoline_length) =
+        crate::boot::x86_64::linux::handoff::__sios_x86_64_linux_handoff_region()
+            .map_err(|error| format!("Linux trampoline range invalid: {:?}", error))?;
+
+    if !__sios_x86_64_range_covered_by_uefi_map(
+        &uefi_memory_map,
+        trampoline_start.as_u64(),
+        trampoline_length,
     ) {
-        Ok(probe) => probe,
+        return Err(String::from(
+            "Linux trampoline is not covered by the captured UEFI memory map.",
+        ));
+    }
+
+    __sios_x86_64_map_identity_range_and_verify(
+        &mut page_tables,
+        &mut page_table_memory,
+        "Linux handoff trampoline and GDT",
+        trampoline_start,
+        trampoline_length,
+        PageTableFlags::EMPTY,
+    )?;
+
+    let entry_point = kernel
+        .entry_point()
+        .map_err(|error| format!("Linux entry point calculation failed: {:?}", error))?;
+
+    let kernel_end = kernel
+        .load_address()
+        .checked_add(kernel.allocation_size())
+        .ok_or_else(|| String::from("Kernel mapping end overflow."))?;
+
+    if entry_point.as_u64() < kernel.load_address().as_u64()
+        || entry_point.as_u64() >= kernel_end.as_u64()
+    {
+        return Err(String::from(
+            "Linux startup_64 entry point is outside the loaded kernel.",
+        ));
+    }
+
+    let cr3 = page_tables.root_address();
+
+    let stack_top = stack_pages
+        .physical_address()
+        .as_u64()
+        .checked_add(stack_pages.byte_len() as u64)
+        .ok_or_else(|| String::from("Transition stack top overflow."))?;
+
+    if stack_top == 0 || stack_top % 16 != 0 {
+        return Err(String::from("Transition stack is not 16-byte aligned."));
+    }
+
+    Ok(PreparedNativeLinuxHandoff {
+        boot_params,
+        zero_page,
+        _kernel_pages: kernel_pages,
+        _initrd_pages: initrd_pages,
+        _command_line_pages: command_line_buffer,
+        _stack_pages: stack_pages,
+        _page_table_memory: page_table_memory,
+        cr3,
+        entry_point,
+        stack_top,
+    })
+}
+
+fn __sios_x86_64_halt_after_exit_boot_services(args: core::fmt::Arguments<'_>) -> ! {
+    crate::boot::x86_64::serial::write_line(args);
+
+    unsafe {
+        crate::boot::x86_64::cpu::__sios_x86_64_halt();
+    }
+}
+
+fn __sios_x86_64_exit_boot_services_stage(request: NativeBootRequest) -> Status {
+    const FINAL_MAP_CAPACITY: usize = 4096;
+
+    let soft_reserve_enabled = __sios_uefi_efi_soft_reserve_enabled(&request.command_line);
+
+    let mut final_memory_map = match UefiMemoryMapSnapshot::with_capacity(FINAL_MAP_CAPACITY) {
+        Ok(snapshot) => snapshot,
+
         Err(error) => {
-            return format!("PML4/PML5 runtime validation failed: {:?}", error,);
+            report_error(
+                &format!("Final UEFI memory-map reservation failed: {:?}", error,),
+                Status::OUT_OF_RESOURCES,
+            );
+
+            return Status::OUT_OF_RESOURCES;
         }
     };
 
-    let kernel_address = prepared.kernel.load_address().as_u64();
+    let mut final_e820_map = match E820Map::with_capacity(FINAL_MAP_CAPACITY) {
+        Ok(map) => map,
 
-    let initrd_address = prepared
-        .initrd
-        .as_ref()
-        .map(|initrd| initrd.address().as_u64())
-        .unwrap_or(0);
+        Err(error) => {
+            report_error(
+                &format!("Final E820 reservation failed: {:?}", error),
+                Status::OUT_OF_RESOURCES,
+            );
 
-    let initrd_size = prepared
-        .initrd
-        .as_ref()
-        .map(|initrd| initrd.image_size())
-        .unwrap_or(0);
+            return Status::OUT_OF_RESOURCES;
+        }
+    };
 
-    let kernel_size = prepared.kernel.allocation_size();
+    let mut prepared = match __sios_x86_64_prepare_native_linux_handoff(request) {
+        Ok(prepared) => prepared,
 
-    let physical_address_bits = paging_capabilities.physical_address_bits();
+        Err(error) => {
+            report_error(&error, Status::ABORTED);
+            return Status::ABORTED;
+        }
+    };
 
-    let la57_supported = paging_capabilities.supports_five_level_paging();
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[HANDOFF] Native Linux handoff prepared"
+    ));
 
-    let pml4_tables = page_table_probe.pml4_tables;
-    let pml5_tables = page_table_probe.pml5_tables;
-    let total_tables = page_table_probe.total_tables;
+    system::with_stdout(|stdout| {
+        let _ = stdout.clear();
 
-    drop(page_table_memory);
+        let _ = writeln!(stdout, "SIOS Bootloader");
+        let _ = writeln!(stdout);
+        let _ = writeln!(stdout, "Native Linux handoff prepared.");
+        let _ = writeln!(stdout, "Exiting UEFI Boot Services...");
+    });
 
-    drop(initrd_pages);
-    drop(kernel_pages);
+    crate::boot::x86_64::serial::write_line(format_args!("[HANDOFF] Calling ExitBootServices"));
 
-    format!(
-        "PHYS STAGE OK K={:#x} I={:#x} INITRD={}B KALLOC={}B MAP={} PML4=OK({}) PML5=OK({}) PT={} PA={} LA57={}",
-        kernel_address,
-        initrd_address,
-        initrd_size,
-        kernel_size,
-        descriptor_count,
-        pml4_tables,
-        pml5_tables,
-        total_tables,
-        physical_address_bits,
-        if la57_supported { "YES" } else { "NO" },
-    )
+    let final_map = unsafe { crate::boot::x86_64::uefi::__sios_uefi_exit_boot_services() };
+
+    crate::boot::x86_64::serial::write_line(format_args!("[HANDOFF] ExitBootServices returned"));
+
+    if let Err(error) = final_memory_map.capture(final_map.entries()) {
+        __sios_x86_64_halt_after_exit_boot_services(format_args!(
+            "[FATAL] Final memory map capture failed: {:?}",
+            error,
+        ));
+    }
+
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[HANDOFF] UEFI descriptors: {}",
+        final_memory_map.len(),
+    ));
+
+    if let Err(error) = final_e820_map.build_from_uefi_map(&final_memory_map, soft_reserve_enabled)
+    {
+        __sios_x86_64_halt_after_exit_boot_services(format_args!(
+            "[FATAL] E820 construction failed: {:?}",
+            error,
+        ));
+    }
+
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[HANDOFF] E820 entries: {}",
+        final_e820_map.len(),
+    ));
+
+    if final_e820_map.is_empty() || final_e820_map.len() > 128 {
+        __sios_x86_64_halt_after_exit_boot_services(format_args!(
+            "[FATAL] Unsupported E820 count: {} (supported: 1..=128)",
+            final_e820_map.len(),
+        ));
+    }
+
+    if let Err(error) = prepared
+        .boot_params
+        .set_e820_entries(final_e820_map.entries())
+    {
+        __sios_x86_64_halt_after_exit_boot_services(format_args!(
+            "[FATAL] Writing E820 entries failed: {:?}",
+            error,
+        ));
+    }
+
+    if let Err(error) = prepared.boot_params.validate_for_handoff() {
+        __sios_x86_64_halt_after_exit_boot_services(format_args!(
+            "[FATAL] boot_params validation failed: {:?}",
+            error,
+        ));
+    }
+
+    prepared.zero_page.as_mut_slice()[..BootParams::SIZE]
+        .copy_from_slice(prepared.boot_params.as_bytes());
+
+    let cr3 = prepared.cr3.as_u64();
+    let entry_point = prepared.entry_point.as_u64();
+    let boot_params = prepared.zero_page.physical_address().as_u64();
+    let stack_top = prepared.stack_top;
+
+    crate::boot::x86_64::serial::write_line(format_args!("[HANDOFF] CR3 = {:#018x}", cr3,));
+
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[HANDOFF] Linux entry = {:#018x}",
+        entry_point,
+    ));
+
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[HANDOFF] boot_params = {:#018x}",
+        boot_params,
+    ));
+
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[HANDOFF] Stack top = {:#018x}",
+        stack_top,
+    ));
+
+    core::mem::forget(final_map);
+    core::mem::forget(final_memory_map);
+    core::mem::forget(final_e820_map);
+    core::mem::forget(prepared);
+
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[HANDOFF] Calling assembly Linux handoff"
+    ));
+
+    unsafe {
+        crate::boot::x86_64::linux::handoff::__sios_x86_64_linux_handoff(
+            cr3,
+            entry_point,
+            boot_params,
+            stack_top,
+        )
+    }
 }
 
 fn handle_input_event(
@@ -1046,18 +1173,14 @@ fn handle_input_event(
 
             let message = match selected_target {
                 BootTarget::LinuxNative(target) => {
-                    match load_native_boot_request(
-                        &mut ui._storage,
-                        &target,
-                    ) {
+                    match load_native_boot_request(&mut ui._storage, &target) {
                         Ok(request) => {
                             update_footer_text(
                                 ui,
                                 "NATIVE LINUX SELECTED - EXITING UEFI BOOT SERVICES",
                             )?;
 
-                            render_ui(renderer, ui, layout)
-                                .map_err(|_| Status::ABORTED)?;
+                            render_ui(renderer, ui, layout).map_err(|_| Status::ABORTED)?;
 
                             return Ok(Some(request));
                         }
@@ -1122,42 +1245,32 @@ fn run_input_loop(
 ) -> Result<NativeBootRequest, InputLoopFailure> {
     loop {
         match read_event(input) {
-            Ok(Some(event)) => {
-                match handle_input_event(
-                    event,
-                    ui,
-                    renderer,
-                    layout
-                ) {
-                    Ok(Some(request)) => {
-                        return Ok(request)
-                    }
+            Ok(Some(event)) => match handle_input_event(event, ui, renderer, layout) {
+                Ok(Some(request)) => return Ok(request),
 
-                    Ok(None) => {}
+                Ok(None) => {}
 
-                    Err(status) => {
-                        return Err(InputLoopFailure::Ui {
-                            event,
-                            status,
-                        });
-                    }
+                Err(status) => {
+                    return Err(InputLoopFailure::Ui { event, status });
                 }
-            }
+            },
 
             Ok(None) => {
                 boot::stall(30_000);
             }
 
             Err(error) => {
-                return Err(InputLoopFailure::Keyboard(
-                    error.status(),
-                ));
+                return Err(InputLoopFailure::Keyboard(error.status()));
             }
         }
     }
 }
 
 pub fn run() -> Status {
+    crate::boot::x86_64::serial::init();
+
+    crate::boot::x86_64::serial::write_line(format_args!("[SIOS] Bootloader runtime entered"));
+
     if let Err(error) = helpers::init() {
         return error.status();
     }
@@ -1276,29 +1389,18 @@ pub fn run() -> Status {
     drop(gop);
 
     match input_status {
-        Ok(request) => {
-            __sios_x86_64_exit_boot_services_stage(request)
-        }
+        Ok(request) => __sios_x86_64_exit_boot_services_stage(request),
 
         Err(InputLoopFailure::Keyboard(status)) => {
-            report_error(
-                "UEFI Keyboard protocol failed.",
-                status,
-            );
+            report_error("UEFI Keyboard protocol failed.", status);
 
             status
         }
 
         Err(InputLoopFailure::Ui { event, status }) => {
-            let message = format!(
-                "Boot UI failed while handling: {:?}",
-                event,
-            );
+            let message = format!("Boot UI failed while handling: {:?}", event,);
 
-            report_error(
-                &message,
-                status,
-            );
+            report_error(&message, status);
 
             status
         }

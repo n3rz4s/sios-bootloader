@@ -42,6 +42,6 @@ pub use x86_64::memory::{
 };
 
 pub use x86_64::uefi::{
-    UefiMemoryMapError, UefiMemoryMapSnapshot, UefiMemoryRegion, UefiMemoryType,
-    UefiPageTableMemory,
+    UefiMemoryMapError, UefiMemoryMapSnapshot, UefiMemoryRegion, UefiMemoryType, UefiPageBuffer,
+    UefiPageBufferError, UefiPageTableMemory,
 };

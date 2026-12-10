@@ -216,6 +216,10 @@ impl BootParams {
         Ok(())
     }
 
+    pub fn set_e820_entries(&mut self, entries: &[E820Entry]) -> Result<(), BootParamsError> {
+        write_e820_entries(&mut self.bytes, entries)
+    }
+
     pub fn is_handoff_ready(&self) -> bool {
         self.validate_for_handoff().is_ok()
     }
@@ -436,46 +440,7 @@ impl BootParamsBuilder {
     }
 
     pub fn set_e820_entries(&mut self, entries: &[E820Entry]) -> Result<(), BootParamsError> {
-        if entries.len() > E820_MAX_ENTRIES {
-            return Err(BootParamsError::TooManyE820Entries);
-        }
-
-        for index in 1..entries.len() {
-            let previous = &entries[index - 1];
-
-            let current = &entries[index];
-
-            let previous_end = previous
-                .base
-                .checked_add(previous.length)
-                .ok_or(BootParamsError::InvalidE820Entry)?;
-
-            if current.base < previous.base {
-                return Err(BootParamsError::E820EntriesNotSorted);
-            }
-
-            if current.base < previous_end {
-                return Err(BootParamsError::E820EntriesOverlap);
-            }
-        }
-
-        let table_end = E820_TABLE_OFFSET + E820_MAX_ENTRIES * E820_ENTRY_SIZE;
-
-        self.params.bytes[E820_TABLE_OFFSET..table_end].fill(0);
-
-        for (index, entry) in entries.iter().enumerate() {
-            let offset = E820_TABLE_OFFSET + index * E820_ENTRY_SIZE;
-
-            self.params.write_u64(offset, entry.base);
-
-            self.params.write_u64(offset + 8, entry.length);
-
-            self.params.write_u32(offset + 16, entry.memory_type as u32);
-        }
-
-        self.params.write_u8(E820_COUNT_OFFSET, entries.len() as u8);
-
-        Ok(())
+        self.params.set_e820_entries(entries)
     }
 
     pub fn set_secure_boot_mode(&mut self, mode: SecureBootMode) {
@@ -519,6 +484,58 @@ impl BootParamsBuilder {
     pub fn header(&self) -> &SetupHeader {
         &self.header
     }
+}
+
+fn write_e820_entries(
+    bytes: &mut [u8; BOOT_PARAMS_SIZE],
+    entries: &[E820Entry],
+) -> Result<(), BootParamsError> {
+    if entries.len() > E820_MAX_ENTRIES {
+        return Err(BootParamsError::TooManyE820Entries);
+    }
+
+    for entry in entries {
+        if entry.length == 0 || entry.base.checked_add(entry.length).is_none() {
+            return Err(BootParamsError::InvalidE820Entry);
+        }
+    }
+
+    for index in 1..entries.len() {
+        let previous = &entries[index - 1];
+
+        let current = &entries[index];
+
+        let previous_end = previous
+            .base
+            .checked_add(previous.length)
+            .ok_or(BootParamsError::InvalidE820Entry)?;
+
+        if current.base < previous.base {
+            return Err(BootParamsError::E820EntriesNotSorted);
+        }
+
+        if current.base < previous_end {
+            return Err(BootParamsError::E820EntriesOverlap);
+        }
+    }
+
+    let table_end = E820_TABLE_OFFSET + E820_MAX_ENTRIES * E820_ENTRY_SIZE;
+
+    bytes[E820_TABLE_OFFSET..table_end].fill(0);
+
+    for (index, entry) in entries.iter().enumerate() {
+        let offset = E820_TABLE_OFFSET + index * E820_ENTRY_SIZE;
+
+        bytes[offset..offset + 8].copy_from_slice(&entry.base.to_le_bytes());
+
+        bytes[offset + 8..offset + 16].copy_from_slice(&entry.length.to_le_bytes());
+
+        bytes[offset + 16..offset + 20].copy_from_slice(&(entry.memory_type as u32).to_le_bytes());
+    }
+
+    bytes[E820_COUNT_OFFSET] = entries.len() as u8;
+
+    Ok(())
 }
 
 impl BootParams {

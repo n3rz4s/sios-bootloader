@@ -62,7 +62,7 @@ pub struct PagingCapabilities {
 }
 
 impl PagingCapabilities {
-    pub fn detect() -> Result<Self, PageTableError> {
+    pub fn __sios_x86_64_detect_paging_capabilities() -> Result<Self, PageTableError> {
         use core::arch::x86_64::{__cpuid, __cpuid_count};
 
         let max_extended_leaf = __cpuid(0x8000_0000).eax;

@@ -8,6 +8,8 @@ pub mod initrd_placement;
 pub mod kernel_placement;
 pub mod protocol;
 
+pub(crate) mod handoff;
+
 pub use boot_params::{BootParams, BootParamsBuilder, BootParamsError, E820Entry, EfiBootInfo};
 
 pub use kernel_placement::{KernelPlacement, KernelPlacementError};

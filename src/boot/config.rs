@@ -68,7 +68,18 @@ impl BootConfig {
             BootTarget::LinuxNative(LinuxNativeTarget::new(
                 BootPath::new("\\vmlinuz-linux")?,
                 initrds,
-                String::from("rw"),
+                String::from(
+                    "rw \
+                    console=tty0 \
+                    console=ttyS0,115200n8 \
+                    earlycon=uart,io,0x3f8,115200 \
+                    loglevel=8 \
+                    ignore_loglevel \
+                    initcall_debug \
+                    panic=0 \
+                    oops=panic \
+                    break=premount",
+                ),
             )?),
         )?);
 

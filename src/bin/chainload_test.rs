@@ -21,7 +21,7 @@ fn main() -> Status {
     log("");
     log("[ OK ] Booting...");
 
-    bot::stall(1_000_000);
+    boot::stall(1_000_000);
 
     log("");
     log("");
