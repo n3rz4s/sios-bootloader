@@ -1,0 +1,153 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>SIOS Bootloader — Native Linux UEFI Bootloader in Rust</title>
+
+    <meta name="description"
+          content="SIOS Bootloader is an independent x86_64 UEFI bootloader written in Rust, featuring native Linux kernel loading, memory management and a custom boot environment.">
+
+    <meta name="keywords"
+          content="SIOS Bootloader, Rust bootloader, UEFI bootloader, Linux kernel, x86_64, bare metal, operating system development">
+
+    <meta name="author" content="n3rz4s">
+    <meta name="robots" content="index, follow">
+
+    <link rel="canonical"
+          href="https://n3rz4s.github.io/sios-bootloader/">
+
+    <meta property="og:type" content="website">
+    <meta property="og:title"
+          content="SIOS Bootloader">
+    <meta property="og:description"
+          content="An independent x86_64 UEFI bootloader written in Rust.">
+    <meta property="og:url"
+          content="https://n3rz4s.github.io/sios-bootloader/">
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: #09090f;
+            color: #eeeef5;
+            font-family: system-ui, sans-serif;
+        }
+
+        main {
+            max-width: 900px;
+            margin: 100px auto;
+            padding: 24px;
+        }
+
+        h1 {
+            font-size: clamp(38px, 7vw, 68px);
+            margin-bottom: 12px;
+        }
+
+        .accent { color: #a78bfa; }
+
+        p {
+            color: #aaaabb;
+            line-height: 1.8;
+            font-size: 17px;
+        }
+
+        .tag {
+            display: inline-block;
+            background: #191625;
+            color: #c4b5fd;
+            padding: 8px 13px;
+            border-radius: 8px;
+            margin: 5px;
+            font-size: 13px;
+        }
+
+        a { color: #b9a0ff; }
+
+        .button {
+            display: inline-block;
+            margin: 20px 10px 20px 0;
+            padding: 13px 20px;
+            background: #7c3aed;
+            color: white;
+            text-decoration: none;
+            border-radius: 9px;
+        }
+
+        section {
+            margin-top: 65px;
+            border-top: 1px solid #292638;
+            padding-top: 25px;
+        }
+
+        footer {
+            margin-top: 80px;
+            color: #777;
+            font-size: 13px;
+        }
+    </style>
+</head>
+
+<body>
+<main>
+    <span class="tag">OPEN SOURCE</span>
+    <span class="tag">RUST</span>
+    <span class="tag">x86_64</span>
+    <span class="tag">UEFI</span>
+
+    <h1>SIOS <span class="accent">Bootloader</span></h1>
+
+    <p>
+        An independent x86_64 UEFI bootloader written in Rust.
+        SIOS implements its own boot environment and native
+        Linux kernel loading pipeline.
+    </p>
+
+    <a class="button"
+       href="https://github.com/n3rz4s/sios-bootloader">
+       View Source Code →
+    </a>
+
+    <a class="button"
+       href="https://github.com/n3rz4s/sios-bootloader/releases">
+       Releases
+    </a>
+
+    <section>
+        <h2>About the project</h2>
+        <p>
+            SIOS Bootloader is a custom UEFI boot environment
+            designed to load Linux kernels without relying on
+            GRUB or systemd-boot as its bootloader foundation.
+        </p>
+    </section>
+
+    <section>
+        <h2>Core technologies</h2>
+        <p>
+            Rust · UEFI · x86_64 · Linux Boot Protocol ·
+            Physical Memory Management · Paging · Assembly
+        </p>
+    </section>
+
+    <section>
+        <h2>Project repository</h2>
+        <p>
+            Explore the source code, implementation details,
+            development progress and release history.
+        </p>
+        <a href="https://github.com/n3rz4s/sios-bootloader">
+            github.com/n3rz4s/sios-bootloader
+        </a>
+    </section>
+
+    <footer>
+        SIOS Bootloader · Created by n3rz4s · GPL-3.0
+    </footer>
+</main>
+</body>
+</html>
