@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://n3rz4s.github.io/sios-bootloader/sitemap.xml
