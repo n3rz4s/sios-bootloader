@@ -2,7 +2,7 @@ use crate::boot::x86_64::{PhysicalAddress, memory::PAGE_SIZE};
 
 use super::{
     error::KernelImageError,
-    header::{LinuxImageKind, SetupHeader},
+    header::{BootProtocolVersion, LinuxImageKind, SetupHeader},
     protocol::*,
 };
 
@@ -192,9 +192,25 @@ impl BootParams {
         read_u16(&self.bytes, 0x1FE)
     }
 
+    pub fn setup_data_address(&self) -> PhysicalAddress {
+        PhysicalAddress::new(read_u64(&self.bytes, SETUP_DATA_OFFSET))
+    }
+
     pub fn validate_for_handoff(&self) -> Result<(), BootParamsError> {
         if self.sentinel() != 0 {
             return Err(BootParamsError::InvalidSentinel);
+        }
+
+        let setup_data = self.setup_data_address();
+
+        if !setup_data.is_null() {
+            if !BootProtocolVersion::from_raw(self.protocol_version()).at_least(2, 9) {
+                return Err(BootParamsError::UnsupportedSetupData);
+            }
+
+            if setup_data.as_u64() % 8 != 0 {
+                return Err(BootParamsError::InvalidPhysicalAddress);
+            }
         }
 
         if self.boot_signature() != 0xAA55 {
@@ -218,6 +234,23 @@ impl BootParams {
 
     pub fn set_e820_entries(&mut self, entries: &[E820Entry]) -> Result<(), BootParamsError> {
         write_e820_entries(&mut self.bytes, entries)
+    }
+
+    pub fn set_setup_data_address(
+        &mut self,
+        address: PhysicalAddress,
+    ) -> Result<(), BootParamsError> {
+        if !BootProtocolVersion::from_raw(self.protocol_version()).at_least(2, 9) {
+            return Err(BootParamsError::UnsupportedSetupData);
+        }
+
+        if !address.is_null() && address.as_u64() % 8 != 0 {
+            return Err(BootParamsError::InvalidPhysicalAddress);
+        }
+
+        self.write_u64(SETUP_DATA_OFFSET, address.as_u64());
+
+        Ok(())
     }
 
     pub fn is_handoff_ready(&self) -> bool {
@@ -419,13 +452,7 @@ impl BootParamsBuilder {
         &mut self,
         address: PhysicalAddress,
     ) -> Result<(), BootParamsError> {
-        if !self.header.protocol_version().at_least(2, 9) {
-            return Err(BootParamsError::UnsupportedSetupData);
-        }
-
-        self.params.write_u64(SETUP_DATA_OFFSET, address.as_u64());
-
-        Ok(())
+        self.params.set_setup_data_address(address)
     }
 
     pub fn set_acpi_rsdp_address(&mut self, address: Option<PhysicalAddress>) {

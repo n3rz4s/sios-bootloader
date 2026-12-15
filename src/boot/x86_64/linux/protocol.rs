@@ -7,6 +7,8 @@ pub const BOOT_PARAMS_SIZE: usize = 4096;
 pub const SETUP_HEADER_OFFSET: usize = 0x1F1;
 pub const SETUP_HEADER_MAX_SIZE: usize = 144;
 pub const SETUP_HEADER_SLOT_END: usize = 0x290;
+pub const SETUP_E820_EXT: u32 = 1;
+pub const SETUP_DATA_HEADER_SIZE: usize = 16;
 
 pub const TYPE_OF_LOADER_OFFSET: usize = 0x210;
 

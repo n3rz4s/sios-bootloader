@@ -7,12 +7,16 @@ use uefi::{Status, boot, helpers, proto::console::text::Input, system};
 use uefi::mem::memory_map::MemoryMap;
 
 use crate::{
+    boot::x86_64::linux::{
+        __sios_linux_write_e820_extension,
+        protocol::{E820_ENTRY_SIZE, E820_MAX_ENTRIES, SETUP_DATA_HEADER_SIZE},
+    },
     boot::{
-        BootConfig, BootManager, BootParams, BootParamsBuilder, BootTarget, E820Entry, E820Map,
+        BootConfig, BootManager, BootParams, BootParamsBuilder, BootTarget, E820Map,
         InitrdPlacement, KernelCommandLine, KernelPlacement, LinuxKernelImage, LinuxNativeTarget,
-        MemoryRegion, PAGE_SIZE, PageTableBuilder, PageTableError, PageTableFlags,
-        PageTableStorage, PagingCapabilities, PagingMode, PhysicalAddress, PhysicalPageAllocator,
-        SetupHeader, StorageManager, UefiMemoryMapSnapshot, UefiPageBuffer, UefiPageTableMemory,
+        MemoryRegion, PAGE_SIZE, PageTableBuilder, PageTableFlags, PagingCapabilities, PagingMode,
+        PhysicalAddress, PhysicalPageAllocator, SetupHeader, StorageManager, UefiMemoryMapSnapshot,
+        UefiPageBuffer, UefiPageTableMemory,
     },
     firmware,
     graphics::{Color, FrameBuffer, Rect, Renderer},
@@ -22,6 +26,14 @@ use crate::{
         UiTree, paint, paint_region,
     },
 };
+
+const FINAL_MAP_CAPACITY: usize = 4096;
+
+const E820_EXT_MAX_ENTRIES: usize = FINAL_MAP_CAPACITY - E820_MAX_ENTRIES;
+
+const E820_EXT_MAX_BYTES: usize = SETUP_DATA_HEADER_SIZE + E820_EXT_MAX_ENTRIES * E820_ENTRY_SIZE;
+
+const E820_EXT_PAGE_COUNT: u64 = (E820_EXT_MAX_BYTES as u64 + PAGE_SIZE - 1) / PAGE_SIZE;
 
 const UI_CAPACITY: usize = 32;
 
@@ -385,8 +397,12 @@ struct PreparedNativeLinuxHandoff {
     _initrd_pages: Option<UefiPageBuffer>,
     _command_line_pages: UefiPageBuffer,
     _stack_pages: UefiPageBuffer,
+    _e820_ext_pages: UefiPageBuffer,
 
     _page_table_memory: UefiPageTableMemory,
+
+    acpi_rsdp_mapping: Option<(PhysicalAddress, u64)>,
+    trampoline_mapping: (PhysicalAddress, u64),
 
     cr3: PhysicalAddress,
     entry_point: PhysicalAddress,
@@ -484,35 +500,7 @@ fn __sios_x86_64_range_covered_by_uefi_map(
     start: u64,
     length: u64,
 ) -> bool {
-    if length == 0 {
-        return false;
-    }
-
-    let Some(end) = start.checked_add(length) else {
-        return false;
-    };
-
-    let mut cursor = start;
-
-    while cursor < end {
-        let Some(region) = memory_map
-            .regions()
-            .iter()
-            .find(|region| cursor >= region.physical_start() && cursor < region.end_exclusive())
-        else {
-            return false;
-        };
-
-        let next = region.end_exclusive().min(end);
-
-        if next <= cursor {
-            return false;
-        }
-
-        cursor = next;
-    }
-
-    true
+    memory_map.covers_range(start, length)
 }
 
 fn __sios_x86_64_map_identity_range_and_verify(
@@ -620,7 +608,7 @@ fn __sios_x86_64_map_identity_range_and_verify(
 fn __sios_x86_64_prepare_native_linux_handoff(
     request: NativeBootRequest,
 ) -> Result<PreparedNativeLinuxHandoff, String> {
-    const MAX_MEMORY_DESCRIPTORS: usize = 1024;
+    const MAX_MEMORY_DESCRIPTORS: usize = FINAL_MAP_CAPACITY;
     const MAX_PHYSICAL_ALLOCATIONS: usize = 8;
     const MAX_PAGE_TABLE_FRAMES: usize = 2048;
 
@@ -726,7 +714,28 @@ fn __sios_x86_64_prepare_native_linux_handoff(
     )
     .map_err(|error| format!("Transition stack allocation failed: {:?}", error))?;
 
-    let acpi_rsdp_address = crate::boot::x86_64::uefi::__sios_uefi_find_acpi_rsdp();
+    let e820_ext_pages = UefiPageBuffer::__sios_uefi_allocate_from_allocator(
+        &mut allocator,
+        E820_EXT_PAGE_COUNT,
+        None,
+    )
+    .map_err(|error| format!("E820 extension allocation failed: {:?}", error,))?;
+
+    let acpi_rsdp_info =
+        match crate::boot::x86_64::uefi::__sios_uefi_find_acpi_rsdp(&uefi_memory_map) {
+            Ok(info) => info,
+
+            Err(error) => {
+                crate::boot::x86_64::serial::write_line(format_args!(
+                    "[ACPI][WARN] Invalid RSDP ignored: {:?}",
+                    error,
+                ));
+
+                None
+            }
+        };
+
+    let acpi_rsdp_address = acpi_rsdp_info.map(|info| info.address());
 
     let prepared = __sios_x86_64_prepare_native_boot_params(
         &kernel_bytes,
@@ -785,7 +794,13 @@ fn __sios_x86_64_prepare_native_linux_handoff(
     let paging_mode = if cr4 & CR4_LA57 != 0 {
         if !paging_capabilities.supports_five_level_paging() {
             return Err(String::from(
-                "CR4.LA57 is active but CPUID does not report LA57 support.",
+                "CR4.LA57 is active but CPU does not support LA57",
+            ));
+        }
+
+        if !header.supports_five_level_paging() {
+            return Err(String::from(
+                "Linux kernel does not advertise enabled five-level paging support.",
             ));
         }
 
@@ -860,13 +875,25 @@ fn __sios_x86_64_prepare_native_linux_handoff(
         PageTableFlags::WRITABLE,
     )?;
 
-    if let Some(rsdp_address) = acpi_rsdp_address {
-        const ACPI_RSDP_SIZE: u64 = 36;
+    __sios_x86_64_map_identity_range_and_verify(
+        &mut page_tables,
+        &mut page_table_memory,
+        "Linux E820 extension buffer",
+        e820_ext_pages.physical_address(),
+        e820_ext_pages.byte_len() as u64,
+        PageTableFlags::WRITABLE,
+    )?;
 
-        let page_offset = rsdp_address.as_u64() & (PAGE_SIZE - 1);
+    let mut acpi_rsdp_mapping = None;
+
+    if let Some(rsdp_info) = acpi_rsdp_info {
+        let rsdp_address = rsdp_info.address().as_u64();
+        let rsdp_length = rsdp_info.length();
+
+        let page_offset = rsdp_address & (PAGE_SIZE - 1);
 
         let covered_length = page_offset
-            .checked_add(ACPI_RSDP_SIZE)
+            .checked_add(rsdp_length)
             .ok_or_else(|| String::from("ACPI RSDP range overflow."))?;
 
         let mapped_length = covered_length
@@ -875,13 +902,9 @@ fn __sios_x86_64_prepare_native_linux_handoff(
             / PAGE_SIZE
             * PAGE_SIZE;
 
-        let mapped_start = PhysicalAddress::new(rsdp_address.as_u64() & !(PAGE_SIZE - 1));
+        let mapped_start = PhysicalAddress::new(rsdp_address & !(PAGE_SIZE - 1));
 
-        if !__sios_x86_64_range_covered_by_uefi_map(
-            &uefi_memory_map,
-            mapped_start.as_u64(),
-            mapped_length,
-        ) {
+        if !uefi_memory_map.covers_range(mapped_start.as_u64(), mapped_length) {
             return Err(String::from(
                 "ACPI RSDP is outside the captured UEFI memory map.",
             ));
@@ -895,6 +918,8 @@ fn __sios_x86_64_prepare_native_linux_handoff(
             mapped_length,
             PageTableFlags::EMPTY,
         )?;
+
+        acpi_rsdp_mapping = Some((mapped_start, mapped_length));
     }
 
     let (trampoline_start, trampoline_length) =
@@ -919,6 +944,8 @@ fn __sios_x86_64_prepare_native_linux_handoff(
         trampoline_length,
         PageTableFlags::EMPTY,
     )?;
+
+    let trampoline_mapping = (trampoline_start, trampoline_length);
 
     let entry_point = kernel
         .entry_point()
@@ -956,7 +983,10 @@ fn __sios_x86_64_prepare_native_linux_handoff(
         _initrd_pages: initrd_pages,
         _command_line_pages: command_line_buffer,
         _stack_pages: stack_pages,
+        _e820_ext_pages: e820_ext_pages,
         _page_table_memory: page_table_memory,
+        acpi_rsdp_mapping,
+        trampoline_mapping,
         cr3,
         entry_point,
         stack_top,
@@ -969,6 +999,102 @@ fn __sios_x86_64_halt_after_exit_boot_services(args: core::fmt::Arguments<'_>) -
     unsafe {
         crate::boot::x86_64::cpu::__sios_x86_64_halt();
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FinalMapValidationError {
+    Kernel,
+    Initrd,
+    ZeroPage,
+    CommandLine,
+    TransitionStack,
+    E820Extension,
+    AcpiRsdp,
+    Trampoline,
+    PageTableFrame(usize),
+}
+
+fn __sios_x86_64_require_final_map_range(
+    memory_map: &UefiMemoryMapSnapshot,
+    start: PhysicalAddress,
+    length: u64,
+) -> bool {
+    memory_map.covers_range(start.as_u64(), length)
+}
+
+fn __sios_x86_64_validate_final_handoff_map(
+    memory_map: &UefiMemoryMapSnapshot,
+    prepared: &PreparedNativeLinuxHandoff,
+) -> Result<(), FinalMapValidationError> {
+    if !__sios_x86_64_require_final_map_range(
+        memory_map,
+        prepared._kernel_pages.physical_address(),
+        prepared._kernel_pages.byte_len() as u64,
+    ) {
+        return Err(FinalMapValidationError::Kernel);
+    }
+
+    if let Some(initrd) = prepared._initrd_pages.as_ref() {
+        if !__sios_x86_64_require_final_map_range(
+            memory_map,
+            initrd.physical_address(),
+            initrd.byte_len() as u64,
+        ) {
+            return Err(FinalMapValidationError::Initrd);
+        }
+    }
+
+    if !__sios_x86_64_require_final_map_range(
+        memory_map,
+        prepared.zero_page.physical_address(),
+        prepared.zero_page.byte_len() as u64,
+    ) {
+        return Err(FinalMapValidationError::ZeroPage);
+    }
+
+    if !__sios_x86_64_require_final_map_range(
+        memory_map,
+        prepared._command_line_pages.physical_address(),
+        prepared._command_line_pages.byte_len() as u64,
+    ) {
+        return Err(FinalMapValidationError::CommandLine);
+    }
+
+    if !__sios_x86_64_require_final_map_range(
+        memory_map,
+        prepared._stack_pages.physical_address(),
+        prepared._stack_pages.byte_len() as u64,
+    ) {
+        return Err(FinalMapValidationError::TransitionStack);
+    }
+
+    if !__sios_x86_64_require_final_map_range(
+        memory_map,
+        prepared._e820_ext_pages.physical_address(),
+        prepared._e820_ext_pages.byte_len() as u64,
+    ) {
+        return Err(FinalMapValidationError::E820Extension);
+    }
+
+    if let Some((start, length)) = prepared.acpi_rsdp_mapping {
+        if !memory_map.covers_range(start.as_u64(), length) {
+            return Err(FinalMapValidationError::AcpiRsdp);
+        }
+    }
+
+    let (trampoline_start, trampoline_length) = prepared.trampoline_mapping;
+
+    if !memory_map.covers_range(trampoline_start.as_u64(), trampoline_length) {
+        return Err(FinalMapValidationError::Trampoline);
+    }
+
+    for (index, frame) in prepared._page_table_memory.frame_addresses().enumerate() {
+        if !memory_map.covers_range(frame.as_u64(), PAGE_SIZE) {
+            return Err(FinalMapValidationError::PageTableFrame(index));
+        }
+    }
+
+    Ok(())
 }
 
 fn __sios_x86_64_exit_boot_services_stage(request: NativeBootRequest) -> Status {
@@ -1037,6 +1163,17 @@ fn __sios_x86_64_exit_boot_services_stage(request: NativeBootRequest) -> Status 
         ));
     }
 
+    if let Err(error) = __sios_x86_64_validate_final_handoff_map(&final_memory_map, &prepared) {
+        __sios_x86_64_halt_after_exit_boot_services(format_args!(
+            "[FATAL] Final handoff map validation failed: {:?}",
+            error,
+        ));
+    }
+
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[HANDOFF] Final physical ranges validated",
+    ));
+
     crate::boot::x86_64::serial::write_line(format_args!(
         "[HANDOFF] UEFI descriptors: {}",
         final_memory_map.len(),
@@ -1055,21 +1192,78 @@ fn __sios_x86_64_exit_boot_services_stage(request: NativeBootRequest) -> Status 
         final_e820_map.len(),
     ));
 
-    if final_e820_map.is_empty() || final_e820_map.len() > 128 {
+    if final_e820_map.is_empty() {
         __sios_x86_64_halt_after_exit_boot_services(format_args!(
-            "[FATAL] Unsupported E820 count: {} (supported: 1..=128)",
-            final_e820_map.len(),
+            "[FATAL] Final E820 map is empty."
         ));
     }
 
+    let e820_entries = final_e820_map.entries();
+
+    let inline_count = e820_entries.len().min(E820_MAX_ENTRIES);
+
+    let extended_entries = &e820_entries[inline_count..];
+
     if let Err(error) = prepared
         .boot_params
-        .set_e820_entries(final_e820_map.entries())
+        .set_e820_entries(&e820_entries[..inline_count])
     {
         __sios_x86_64_halt_after_exit_boot_services(format_args!(
-            "[FATAL] Writing E820 entries failed: {:?}",
+            "[FATAL] Writing inline E820 entries failed: {:?}",
             error,
         ));
+    }
+
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[HANDOFF] Inline E820 entries: {}",
+        inline_count,
+    ));
+
+    crate::boot::x86_64::serial::write_line(format_args!(
+        "[HANDOFF] Extended E820 entries: {}",
+        extended_entries.len(),
+    ));
+
+    if !extended_entries.is_empty() {
+        let written = match __sios_linux_write_e820_extension(
+            prepared._e820_ext_pages.as_mut_slice(),
+            extended_entries,
+        ) {
+            Ok(size) => size,
+
+            Err(error) => {
+                __sios_x86_64_halt_after_exit_boot_services(format_args!(
+                    "[FATAL] E820 extension serialization failed: {:?}",
+                    error,
+                ));
+            }
+        };
+
+        if let Err(error) = prepared
+            .boot_params
+            .set_setup_data_address(prepared._e820_ext_pages.physical_address())
+        {
+            __sios_x86_64_halt_after_exit_boot_services(format_args!(
+                "[FATAL] setup_data pointer setup failed: {:?}",
+                error,
+            ));
+        }
+
+        crate::boot::x86_64::serial::write_line(format_args!(
+            "[HANDOFF] SETUP_E820_EXT at {:#018x}, {} bytes",
+            prepared._e820_ext_pages.physical_address().as_u64(),
+            written,
+        ));
+    } else {
+        if let Err(error) = prepared
+            .boot_params
+            .set_setup_data_address(PhysicalAddress::NULL)
+        {
+            __sios_x86_64_halt_after_exit_boot_services(format_args!(
+                "[FATAL] Clearing setup_data failed: {:?}",
+                error,
+            ));
+        }
     }
 
     if let Err(error) = prepared.boot_params.validate_for_handoff() {
@@ -1287,7 +1481,7 @@ pub fn run() -> Status {
         }
     };
 
-    let mut storage = match StorageManager::discover() {
+    let storage = match StorageManager::discover() {
         Ok(storage) => storage,
 
         Err(error) => {

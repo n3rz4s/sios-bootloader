@@ -8,6 +8,8 @@ pub const XLF_KERNEL_64: u16 = 1 << 0;
 pub const XLF_CAN_BE_LOADED_ABOVE_4G: u16 = 1 << 1;
 pub const XLF_EFI_HANDOVER_32: u16 = 1 << 2;
 pub const XLF_EFI_HANDOVER_64: u16 = 1 << 3;
+pub const XLF_5LEVEL: u16 = 1 << 5;
+pub const XLF_5LEVEL_ENABLED: u16 = 1 << 6;
 
 const SETUP_HEADER_OFFSET: usize = 0x1F1;
 const HEADER_OFFSET: usize = 0x202;
@@ -482,6 +484,11 @@ impl SetupHeader {
     pub fn supports_above_4g(&self) -> bool {
         self.xload_flags
             .is_some_and(|flags| flags & super::XLF_CAN_BE_LOADED_ABOVE_4G != 0)
+    }
+
+    pub fn supports_five_level_paging(&self) -> bool {
+        self.xload_flags
+            .is_some_and(|flags| flags & XLF_5LEVEL != 0 && flags & XLF_5LEVEL_ENABLED != 0)
     }
 
     pub fn payload_range(&self) -> Option<(usize, usize)> {

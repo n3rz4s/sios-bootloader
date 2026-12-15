@@ -274,6 +274,36 @@ impl UefiMemoryMapSnapshot {
         Ok(())
     }
 
+    pub fn covers_range(&self, start: u64, length: u64) -> bool {
+        if length == 0 {
+            return false;
+        }
+
+        let Some(end) = start.checked_add(length) else {
+            return false;
+        };
+
+        let mut cursor = start;
+
+        for region in &self.regions {
+            if region.end_exclusive() <= cursor {
+                continue;
+            }
+
+            if region.physical_start() > cursor {
+                return false;
+            }
+
+            cursor = region.end_exclusive().min(end);
+
+            if cursor == end {
+                return true;
+            }
+        }
+
+        false
+    }
+
     pub fn regions(&self) -> &[UefiMemoryRegion] {
         &self.regions
     }
@@ -367,5 +397,33 @@ mod tests {
         );
 
         assert!(snapshot.is_empty());
+    }
+
+    #[test]
+    fn covers_range_accepts_range_spanning_adjacent_descriptors() {
+        let descriptors = [
+            MemoryDescriptor {
+                ty: MemoryType(7),
+                phys_start: 0x1000,
+                virt_start: 0,
+                page_count: 2,
+                att: MemoryAttribute::from_bits_truncate(EFI_MEMORY_WB),
+            },
+            MemoryDescriptor {
+                ty: MemoryType(7),
+                phys_start: 0x3000,
+                virt_start: 0,
+                page_count: 2,
+                att: MemoryAttribute::from_bits_truncate(EFI_MEMORY_WB),
+            },
+        ];
+
+        let mut map = UefiMemoryMapSnapshot::with_capacity(2).unwrap();
+        map.capture(descriptors.iter()).unwrap();
+
+        assert!(map.covers_range(0x1000, 0x4000));
+        assert!(map.covers_range(0x2000, 0x1000));
+        assert!(!map.covers_range(0x1000, 0x5000));
+        assert!(!map.covers_range(u64::MAX - 0xFFF, 0x2000));
     }
 }

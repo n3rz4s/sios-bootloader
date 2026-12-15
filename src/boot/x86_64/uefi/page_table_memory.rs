@@ -34,6 +34,10 @@ impl UefiPageTableMemory {
         Ok(Self { frames })
     }
 
+    pub fn frame_addresses(&self) -> impl Iterator<Item = PhysicalAddress> + '_ {
+        self.frames.iter().map(|frame| frame.physical_address)
+    }
+
     pub const fn allocated_table_count(&self) -> usize {
         self.frames.len()
     }
