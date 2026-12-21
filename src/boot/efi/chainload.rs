@@ -11,63 +11,69 @@ use super::{
 pub fn chainload(storage: &mut StorageManager, target: &EfiTarget) -> EfiLoadResult<()> {
     let image_path = target.image_path().as_str();
 
-    let mut matching_volume = None;
+    let volume_index = storage
+        .resolve_volume_for_file(
+            target.volume_selector(),
+            image_path,
+        )
+        .map_err(|error| {
+            EfiLoadError::new(
+                EfiLoadStage::ResolveVolume,
+                error.status(),
+            )
+        })?;
 
-    let mut scan_error = None;
+    let metadata = storage
+        .volume_mut(volume_index)
+        .ok_or_else(|| {
+            EfiLoadError::new(
+                EfiLoadStage::ResolveVolume,
+                Status::DEVICE_ERROR,
+            )
+        })?
+        .metadata(image_path)
+        .map_err(|error| {
+            EfiLoadError::new(
+                EfiLoadStage::ResolveVolume,
+                error.status(),
+            )
+        })?;
 
-    for (index, volume) in storage.volumes_mut().iter_mut().enumerate() {
-        match volume.metadata(image_path) {
-            Ok(metadata) => {
-                if metadata.is_directory() {
-                    continue;
-                }
-
-                if metadata.size() == 0 {
-                    return Err(EfiLoadError::new(
-                        EfiLoadStage::ResolveVolume,
-                        Status::BAD_BUFFER_SIZE,
-                    ));
-                }
-
-                if matching_volume.is_some() {
-                    return Err(EfiLoadError::new(
-                        EfiLoadStage::ResolveVolume,
-                        Status::INVALID_PARAMETER,
-                    ));
-                }
-
-                matching_volume = Some(index);
-            }
-
-            Err(error) if error.status() == Status::NOT_FOUND => {
-                continue;
-            }
-
-            Err(error) => {
-                scan_error.get_or_insert(error.status());
-            }
-        }
+    if metadata.is_directory() || metadata.size() == 0 {
+        return Err(
+            EfiLoadError::new(
+                EfiLoadStage::ResolveVolume,
+                Status::LOAD_ERROR,
+            ),
+        );
     }
-
-    if let Some(status) = scan_error {
-        return Err(EfiLoadError::new(EfiLoadStage::ResolveVolume, status));
-    }
-
-    let volume_index = matching_volume
-        .ok_or_else(|| EfiLoadError::new(EfiLoadStage::ResolveVolume, Status::NOT_FOUND))?;
 
     let volume = storage
         .volumes()
         .get(volume_index)
-        .ok_or_else(|| EfiLoadError::new(EfiLoadStage::ResolveVolume, Status::DEVICE_ERROR))?;
+        .ok_or_else(|| {
+            EfiLoadError::new(
+                EfiLoadStage::ResolveVolume,
+                Status::DEVICE_ERROR,
+            )
+        })?;
 
     let device_path = volume
         .device_path()
-        .ok_or_else(|| EfiLoadError::new(EfiLoadStage::BuildDevicePath, Status::NOT_FOUND))?;
+        .ok_or_else(|| {
+            EfiLoadError::new(
+                EfiLoadStage::BuildDevicePath,
+                Status::NOT_FOUND,
+            )
+        })?;
 
     let mut path_buffer = alloc::vec::Vec::new();
 
-    let full_device_path = build_file_device_path(device_path, image_path, &mut path_buffer)?;
+    let full_device_path = build_file_device_path(
+        device_path,
+        image_path,
+        &mut path_buffer,
+    )?;
 
     let image = LoadedEfiImage::load(full_device_path)?;
 

@@ -68,9 +68,7 @@ impl BootConfig {
             BootTarget::LinuxNative(LinuxNativeTarget::new(
                 BootPath::new("\\vmlinuz-linux")?,
                 initrds,
-                String::from(
-                    "rw",
-                ),
+                String::from("rw console=tty0 console=ttyS0,115200n8 loglevel=8 break=premount"),
             )?),
         )?);
 
@@ -78,7 +76,7 @@ impl BootConfig {
             BootEntryId::new(3),
             "Arch Linux (EFI Stub)",
             BootTarget::LinuxEfiStub(EfiTarget::new(
-                BootPath::new("\\EFI\\Linux\\arch-linux.efi")?,
+                BootPath::new("\\EFI\\SIOS\\sios-linux.efi")?,
                 None,
             )?),
         )?);

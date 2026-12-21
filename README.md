@@ -1,4 +1,4 @@
-# SIOS Bootloader v1.0.0
+# SIOS Bootloader v1.2.0
 
 <p align="center">
   <strong>An x86_64 UEFI bootloader written in Rust.</strong>
@@ -39,22 +39,29 @@ The project uses `no_std` outside tests and relies on Rust's `core` and `alloc` 
 
 ---
 
-## What's new in v1.0.0
+## What's new in v1.2.0
 
-Version **1.0.0** marks the implementation of the native Linux kernel handoff.
+Version **1.2.0** introduces Native Linux Handoff Hardening and Storage Selectors, building on the native Linux kernel handoff introduced in v1.0.0.
 
-- Native x86_64 Linux handoff path.
-- Dedicated assembly routine for the final CPU-state transition.
-- Linux `boot_params` preparation and placement.
-- Final UEFI memory-map capture after `ExitBootServices()`.
-- Final E820 map generation and integration into Linux boot parameters.
-- Identity mappings for the memory regions required during handoff.
-- CR3 setup and paging-state handling for the handoff path.
-- Serial diagnostics for low-level boot troubleshooting.
+### Native Linux Handoff Hardening
 
-The native Linux boot path has been brought to the point where the Linux kernel loads through SIOS rather than being started through an external boot manager or the Linux EFI Stub.
+- Extended E820 memory maps through `SETUP_E820_EXT` for maps exceeding the standard 128-entry table.
+- Final UEFI memory-map coverage validation for critical handoff regions.
+- ACPI RSDP signature, length, and checksum validation.
+- LA57 compatibility checks against CPU capabilities and Linux kernel boot-header flags.
+- Preallocated storage for extended E820 data before `ExitBootServices()`.
 
-This is an active development project; successful boot testing does not imply compatibility with every Linux kernel, firmware implementation, or hardware platform.
+### Storage Selectors
+
+- `SelfVolume` — selects the filesystem volume from which SIOS was launched.
+- `PartUuid` — selects a GPT partition by its unique partition GUID.
+- `Auto` — resolves a volume by searching for the requested file and rejects ambiguous matches.
+- UEFI Hard Drive Device Path signature extraction and GPT partition identification.
+- Explicit volume selection for native Linux boot targets and EFI chainloading.
+
+The native Linux boot path continues to transfer control directly to the kernel without relying on an external boot manager or the Linux EFI Stub.
+
+This is an active development project; these changes do not imply compatibility with every Linux kernel, firmware implementation, or hardware platform.
 
 ---
 
@@ -83,6 +90,9 @@ This is an active development project; successful boot testing does not imply co
 - Partition metadata extraction and identification.
 - Volume-to-GPT partition association.
 - Kernel and initrd loading from discovered volumes.
+- Explicit volume selection through `SelfVolume`, `PartUuid`, and `Auto`.
+- UEFI Hard Drive Device Path signature extraction.
+- Ambiguous volume resolution detection.
 - Structured storage errors.
 
 ### EFI image loader and chainloading
@@ -139,7 +149,8 @@ Recognized payload formats include gzip, bzip2, LZMA, XZ, LZ4, Zstandard, ELF, a
 - Extended physical-address fields.
 - E820 memory-entry representation.
 - EFI boot-information fields.
-- ACPI RSDP address support.
+- ACPI RSDP address support and validation.
+- Extended E820 tables through Linux `setup_data` records.
 - Secure Boot information.
 - Boot-parameter validation and E820 table validation.
 
@@ -157,7 +168,10 @@ The native x86_64 Linux path includes:
 - Physical page allocation and reservation.
 - PML4 and PML5 page-table construction.
 - Identity mapping of required handoff regions.
-- ACPI RSDP handling.
+- ACPI RSDP signature, length, and checksum validation.
+- Extended E820 memory-map support.
+- Final memory-map coverage validation for critical handoff regions.
+- Linux kernel compatibility checks for active five-level paging.
 - Paging-state preparation.
 - Final x86_64 CPU transition and Linux entry-point jump.
 
@@ -301,7 +315,7 @@ console=tty0 console=ttyS0,115200n8
 
 ## Development status
 
-SIOS Bootloader is under active development. The native Linux handoff is implemented and has been used to load the Linux kernel, but the project is not yet intended to be treated as a universally compatible, production-ready bootloader.
+SIOS Bootloader is under active development. The native Linux handoff is implemented and has been used to load the Linux kernel. Version 1.2.0 adds handoff hardening and explicit storage selectors, but the project is not yet intended to be treated as a universally compatible, production-ready bootloader.
 
 Planned areas include:
 

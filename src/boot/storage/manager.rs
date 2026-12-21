@@ -8,6 +8,7 @@ use super::{
     error::{StorageFailure, StorageResult, StorageStage},
     gpt::{GptError, GptPartition, GptTable},
     protocols::{find_block_io_handles, find_simple_file_system_handles},
+    selector::{VolumeSelectionError, VolumeSelector},
     volume::StorageVolume,
 };
 
@@ -59,10 +60,14 @@ pub struct StorageManager {
     failures: Vec<StorageFailure>,
 
     gpt_failures: Vec<GptScanFailure>,
+
+    image_device_handle: Option<Handle>,
 }
 
 impl StorageManager {
     pub fn discover() -> StorageResult<Self> {
+        let image_device_handle = super::protocols::__sios_uefi_current_image_device_handle();
+
         let filesystem_handles = match find_simple_file_system_handles() {
             Ok(handles) => handles,
 
@@ -155,7 +160,112 @@ impl StorageManager {
             gpt_disks,
             failures,
             gpt_failures,
+            image_device_handle,
         })
+    }
+
+    fn __sios_storage_volume_has_file(
+        &mut self,
+        volume_index: usize,
+        path: &str,
+    ) -> Result<bool, VolumeSelectionError> {
+        let volume = self
+            .volumes
+            .get_mut(volume_index)
+            .ok_or(VolumeSelectionError::InvalidVolumeIndex)?;
+
+        match volume.metadata(path) {
+            Ok(metadata) => Ok(!metadata.is_directory()),
+
+            Err(error) if error.status() == Status::NOT_FOUND => Ok(false),
+
+            Err(error) => Err(VolumeSelectionError::ProbeFailed(error.status())),
+        }
+    }
+
+    pub fn resolve_volume_for_file(
+        &mut self,
+        selector: VolumeSelector,
+        path: &str,
+    ) -> Result<usize, VolumeSelectionError> {
+        match selector {
+            VolumeSelector::SelfVolume => {
+                let handle = self
+                    .image_device_handle
+                    .ok_or(VolumeSelectionError::SelfVolumeUnvailable)?;
+
+                let index = self
+                    .volumes
+                    .iter()
+                    .position(|volume| volume.handle() == handle)
+                    .ok_or(VolumeSelectionError::SelfVolumeNotFound)?;
+
+                if !self.__sios_storage_volume_has_file(index, path)? {
+                    return Err(VolumeSelectionError::FileNotFound);
+                }
+
+                Ok(index)
+            }
+
+            VolumeSelector::PartUuid(guid) => {
+                let mut matching_index = None;
+
+                for index in 0..self.volumes.len() {
+                    let matches = self
+                        .partition_for_volume(index)
+                        .map_or(false, |(_, partition)| partition.unique_guid() == &guid);
+
+                    if !matches {
+                        continue;
+                    }
+
+                    if matching_index.is_some() {
+                        return Err(VolumeSelectionError::PartUuidAmbiguous);
+                    }
+
+                    matching_index = Some(index);
+                }
+
+                let index = matching_index.ok_or(VolumeSelectionError::PartUuidNotFound)?;
+
+                if !self.__sios_storage_volume_has_file(index, path)? {
+                    return Err(VolumeSelectionError::FileNotFound);
+                }
+
+                Ok(index)
+            }
+
+            VolumeSelector::Auto => {
+                let mut matching_index = None;
+                let mut scan_error = None;
+
+                for (index, volume) in self.volumes.iter_mut().enumerate() {
+                    match volume.metadata(path) {
+                        Ok(metadata) if !metadata.is_directory() => {
+                            if matching_index.is_some() {
+                                return Err(VolumeSelectionError::FileAmbiguous);
+                            }
+
+                            matching_index = Some(index);
+                        }
+
+                        Ok(_) => {}
+
+                        Err(error) if error.status() == Status::NOT_FOUND => {}
+
+                        Err(error) => {
+                            scan_error.get_or_insert(error.status());
+                        }
+                    }
+                }
+
+                if let Some(status) = scan_error {
+                    return Err(VolumeSelectionError::ProbeFailed(status));
+                }
+
+                matching_index.ok_or(VolumeSelectionError::FileNotFound)
+            }
+        }
     }
 
     pub fn volumes(&self) -> &[StorageVolume] {
@@ -221,9 +331,14 @@ impl StorageManager {
 
         for disk in &self.gpt_disks {
             for partition in disk.partitions() {
+                let signature_matches = partition_path
+                    .gpt_partition_guid()
+                    .map_or(true, |guid| partition.unique_guid() == guid);
+
                 let matches = partition.index() == partition_path.partition_number()
                     && partition.first_lba() == partition_path.start_lba()
-                    && partition.block_count() == Some(partition_path.block_count());
+                    && partition.block_count() == Some(partition_path.block_count())
+                    && signature_matches;
 
                 if !matches {
                     continue;

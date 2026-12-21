@@ -275,7 +275,13 @@ fn load_native_boot_request(
         kernel_path,
     ));
 
-    let kernel_bytes = read_unique_storage_file(storage, kernel_path, MAX_KERNEL_SIZE, "Kernel")?;
+    let kernel_bytes = read_selected_storage_file(
+        storage,
+        target.volume_selector(),
+        kernel_path,
+        MAX_KERNEL_SIZE,
+        "Kernel",
+    )?;
 
     crate::boot::x86_64::serial::write_line(format_args!(
         "[NATIVE]: Kernel loaded: {} bytes",
@@ -298,60 +304,40 @@ fn load_native_boot_request(
     })
 }
 
-fn read_unique_storage_file(
+fn read_selected_storage_file(
     storage: &mut StorageManager,
+    selector: crate::boot::VolumeSelector,
     path: &str,
     max_size: usize,
     label: &str,
 ) -> Result<Vec<u8>, String> {
-    let mut matching_volume = None;
-    let mut scan_error = None;
+    let volume_index = storage
+        .resolve_volume_for_file(selector, path)
+        .map_err(|error| format!("{} volume resolution failed: {:?}", label, error,))?;
 
-    for (index, volume) in storage.volumes_mut().iter_mut().enumerate() {
-        match volume.metadata(path) {
-            Ok(metadata) => {
-                if metadata.is_directory() {
-                    continue;
-                }
+    let volume = storage
+        .volume_mut(volume_index)
+        .ok_or_else(|| String::from("Invalid resolved storage volume."))?;
 
-                if metadata.size() == 0 {
-                    return Err(format!("{} image is empty.", label));
-                }
+    let metadata = volume
+        .metadata(path)
+        .map_err(|error| format!("{} metadata query failed: {:?}", label, error.status(),))?;
 
-                if metadata.size() > max_size as u64 {
-                    return Err(format!("{} image is too large.", label));
-                }
-
-                if matching_volume.is_some() {
-                    return Err(format!("{} path is ambiguous.", label));
-                }
-
-                matching_volume = Some(index);
-            }
-
-            Err(error) if error.status() == Status::NOT_FOUND => {}
-
-            Err(error) => {
-                scan_error.get_or_insert(error.status());
-            }
-        }
+    if metadata.is_directory() {
+        return Err(format!("{} path is a directory", label,));
     }
 
-    if let Some(status) = scan_error {
-        return Err(format!("{} discovery failed: {:?}", label, status,));
+    if metadata.size() == 0 {
+        return Err(format!("{} image is empty.", label,));
     }
 
-    let Some(volume_index) = matching_volume else {
-        return Err(format!("{} not found: {}", label, path));
-    };
-
-    let Some(volume) = storage.volume_mut(volume_index) else {
-        return Err(String::from("Invalid storage volume."));
-    };
+    if metadata.size() > max_size as u64 {
+        return Err(format!("{} image is too large.", label,));
+    }
 
     volume
         .read_file(path, max_size)
-        .map_err(|error| format!("{} read failed: {:?}", label, error.status()))
+        .map_err(|error| format!("{} read failed: {:?}", label, error.status(),))
 }
 
 fn read_initrd_bundle(
@@ -362,7 +348,13 @@ fn read_initrd_bundle(
     let mut result = Vec::new();
 
     for path in target.initrd_paths() {
-        let part = read_unique_storage_file(storage, path.as_str(), max_total_size, "Initrd")?;
+        let part = read_selected_storage_file(
+            storage,
+            target.volume_selector(),
+            path.as_str(),
+            max_total_size,
+            "Initrd",
+        )?;
 
         let new_size = result
             .len()

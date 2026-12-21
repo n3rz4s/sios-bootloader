@@ -5,6 +5,7 @@ use uefi::{
     boot::{self, OpenProtocolAttributes, OpenProtocolParams, ScopedProtocol},
     proto::{
         device_path::DevicePath,
+        loaded_image::LoadedImage,
         media::{block::BlockIO, fs::SimpleFileSystem},
     },
 };
@@ -45,4 +46,10 @@ pub(crate) fn open_device_path(handle: Handle) -> Result<ScopedProtocol<DevicePa
     };
 
     unsafe { boot::open_protocol::<DevicePath>(params, OpenProtocolAttributes::GetProtocol) }
+}
+
+pub(crate) fn __sios_uefi_current_image_device_handle() -> Option<Handle> {
+    let loaded_image = boot::open_protocol_exclusive::<LoadedImage>(boot::image_handle()).ok()?;
+
+    loaded_image.device()
 }

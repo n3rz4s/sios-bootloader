@@ -1,5 +1,7 @@
 use alloc::{string::String, vec::Vec};
 
+use super::storage::VolumeSelector;
+
 use super::error::{BootError, BootResult};
 
 pub const MAX_BOOT_PATH_LEN: usize = 1024;
@@ -63,6 +65,8 @@ pub struct LinuxNativeTarget {
     initrd_paths: Vec<BootPath>,
 
     command_line: String,
+
+    volume_selector: VolumeSelector,
 }
 
 impl LinuxNativeTarget {
@@ -79,6 +83,7 @@ impl LinuxNativeTarget {
             kernel_path,
             initrd_paths,
             command_line,
+            volume_selector: VolumeSelector::Auto,
         })
     }
 
@@ -93,6 +98,15 @@ impl LinuxNativeTarget {
     pub fn command_line(&self) -> &str {
         &self.command_line
     }
+
+    pub fn volume_selector(&self) -> VolumeSelector {
+        self.volume_selector
+    }
+
+    pub fn with_volume_selector(mut self, selector: VolumeSelector) -> Self {
+        self.volume_selector = selector;
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,6 +114,8 @@ pub struct EfiTarget {
     image_path: BootPath,
 
     load_options: Option<String>,
+
+    volume_selector: VolumeSelector,
 }
 
 impl EfiTarget {
@@ -114,6 +130,7 @@ impl EfiTarget {
         Ok(Self {
             image_path,
             load_options,
+            volume_selector: VolumeSelector::Auto,
         })
     }
 
@@ -123,6 +140,15 @@ impl EfiTarget {
 
     pub fn load_options(&self) -> Option<&str> {
         self.load_options.as_deref()
+    }
+
+    pub fn volume_selector(&self) -> VolumeSelector {
+        self.volume_selector
+    }
+
+    pub fn with_volume_selector(mut self, selector: VolumeSelector) -> Self {
+        self.volume_selector = selector;
+        self
     }
 }
 
