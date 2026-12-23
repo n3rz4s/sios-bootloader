@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Installation — SIOS Bootloader</title>
+
+    <meta
+        name="description"
+        content="Install SIOS Bootloader on an x86_64 UEFI system, build from source and configure firmware boot entries."
+    >
+
+    <meta name="theme-color" content="#080810">
+
+    <link
+        rel="canonical"
+        href="https://n3rz4s.github.io/sios-bootloader/docs/installation.html"
+    >
+
+    <link rel="icon" href="../assets/favicon.png" sizes="96x96">
+
+    <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    >
+
+    <link rel="stylesheet" href="../assets/css/main.css">
+    <link rel="stylesheet" href="../assets/css/pages/documentation.css">
+    <link rel="stylesheet" href="../assets/css/pages/installation.css">
+
+    <script src="../assets/js/navigation.js" defer></script>
+    <script src="../assets/js/clipboard.js" defer></script>
+</head>
+
+<body>
+    <header class="navigation">
+        <nav class="container navigation-inner" aria-label="Main navigation">
+            <a class="navigation-brand" href="../index.html">
+                <img src="../assets/favicon.png" width="42" height="42" alt="">
+                <span>SIOS Bootloader</span>
+            </a>
+
+            <ul class="navigation-links" id="navigation-links">
+                <li>
+                    <a class="navigation-link" href="../index.html">Overview</a>
+                </li>
+                <li>
+                    <a class="navigation-link" href="index.html" aria-current="page">
+                        Documentation
+                    </a>
+                </li>
+                <li>
+                    <a class="navigation-link" href="architecture.html">Architecture</a>
+                </li>
+                <li>
+                    <a class="navigation-link" href="../releases.html">Releases</a>
+                </li>
+            </ul>
+
+            <div class="navigation-actions">
+                <a
+                    class="button button-outline button-small navigation-github"
+                    href="https://github.com/n3rz4s/sios-bootloader"
+                    aria-label="GitHub repository"
+                >
+                    <span class="icon icon-github" aria-hidden="true"></span>
+                    <span class="navigation-github-text">GitHub</span>
+                </a>
+
+                <button
+                    class="button button-outline button-icon navigation-toggle"
+                    type="button"
+                    aria-label="Open navigation"
+                    aria-expanded="false"
+                    aria-controls="navigation-links"
+                >
+                    <span class="icon icon-menu" aria-hidden="true"></span>
+                    <span class="icon icon-close" aria-hidden="true"></span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <main>
+        <header class="docs-header">
+            <div class="container">
+                <span class="eyebrow">Documentation / Installation</span>
+
+                <h1>Installation</h1>
+
+                <p class="lead">
+                    Install SIOS Bootloader alongside your existing
+                    boot manager and prepare your first native Linux boot.
+                </p>
+
+                <span class="docs-version">Version 2.0.0</span>
+            </div>
+        </header>
+
+        <div class="container docs-layout">
+            <aside class="docs-sidebar">
+                <nav class="docs-sidebar-group" aria-label="Documentation">
+                    <span class="docs-sidebar-title">Getting started</span>
+
+                    <a class="docs-sidebar-link" href="index.html">
+                        <span class="icon icon-book"></span>
+                        Introduction
+                    </a>
+
+                    <a class="docs-sidebar-link" href="installation.html" aria-current="page">
+                        <span class="icon icon-download"></span>
+                        Installation
+                    </a>
+
+                    <a class="docs-sidebar-link" href="configuration.html">
+                        <span class="icon icon-settings"></span>
+                        Configuration
+                    </a>
+
+                    <a class="docs-sidebar-link" href="architecture.html">
+                        <span class="icon icon-cpu"></span>
+                        Architecture
+                    </a>
+                </nav>
+
+                <nav class="docs-sidebar-group docs-sidebar-toc" aria-label="On this page">
+                    <span class="docs-sidebar-title">On this page</span>
+
+                    <a class="docs-sidebar-link" href="#requirements">Requirements</a>
+                    <a class="docs-sidebar-link" href="#download">Download</a>
+                    <a class="docs-sidebar-link" href="#build">Build from source</a>
+                    <a class="docs-sidebar-link" href="#install">Install files</a>
+                    <a class="docs-sidebar-link" href="#firmware">Firmware entry</a>
+                    <a class="docs-sidebar-link" href="#boot">First boot</a>
+                    <a class="docs-sidebar-link" href="#troubleshooting">Troubleshooting</a>
+                </nav>
+            </aside>
+
+            <article class="docs-content installation-steps">
+                <section class="installation-step" id="requirements">
+                    <h2>Check your system</h2>
+
+                    <p>
+                        This guide assumes a Linux installation running
+                        in 64-bit UEFI mode with an EFI system partition
+                        mounted at <code>/boot</code>.
+                    </p>
+
+                    <div class="notice notice-warning">
+                        <strong class="notice-title">Before installation</strong>
+
+                        <p>
+                            Back up your EFI system partition and keep
+                            a working boot entry available. Prepare
+                            recovery media before changing firmware settings.
+                        </p>
+                    </div>
+
+                    <div class="code-block">
+                        <div class="code-header">
+                            <span class="code-filename">Terminal</span>
+
+                            <button class="code-copy" type="button" hidden>
+                                <span class="icon icon-copy icon-small"></span>
+                                <span class="icon icon-check icon-small"></span>
+                                <span class="code-copy-label" aria-live="polite">Copy</span>
+                            </button>
+                        </div>
+
+                        <pre><code>cat /sys/firmware/efi/fw_platform_size
+lsblk -o NAME,FSTYPE,MOUNTPOINTS,UUID,PARTUUID
+findmnt /boot
+findmnt -no UUID /</code></pre>
+                    </div>
+
+                    <p>
+                        The firmware platform size should report
+                        <code>64</code>. Identify the EFI system partition
+                        and the UUID of your Linux root filesystem.
+                    </p>
+
+                    <p>
+                        If your ESP is mounted at <code>/efi</code>
+                        or <code>/boot/efi</code>, adjust the installation
+                        paths accordingly.
+                    </p>
+
+                    <div class="notice">
+                        <strong class="notice-title">Secure Boot</strong>
+
+                        <p>
+                            Unsigned EFI executables require a firmware
+                            policy that permits their execution. With Secure
+                            Boot enabled, use an appropriately signed and
+                            trusted executable.
+                        </p>
+                    </div>
+                </section>
+
+                <section class="installation-step" id="download">
+                    <h2>Download SIOS</h2>
+
+                    <p>
+                        Obtain the x86_64 UEFI executable from the
+                        official release page.
+                    </p>
+
+                    <a class="button button-primary" href="../releases.html">
+                        <span class="icon icon-download"></span>
+                        Download SIOS Bootloader
+                    </a>
+
+                    <h3>Required files</h3>
+
+                    <ul>
+                        <li><code>BOOTX64.EFI</code> — bootloader executable.</li>
+                        <li><code>config.sios</code> — boot configuration.</li>
+                        <li>Your Linux kernel and any required initramfs images.</li>
+                    </ul>
+
+                    <p>
+                        Verify the downloaded executable against the
+                        checksums published with the release.
+                    </p>
+                </section>
+
+                <section class="installation-step" id="build">
+                    <h2>Build from source</h2>
+
+                    <p>
+                        Skip this section if you are using a precompiled
+                        release. Building requires Git, Rust and rustup.
+                    </p>
+
+                    <div class="code-block">
+                        <div class="code-header">
+                            <span class="code-filename">Terminal</span>
+
+                            <button class="code-copy" type="button" hidden>
+                                <span class="icon icon-copy icon-small"></span>
+                                <span class="icon icon-check icon-small"></span>
+                                <span class="code-copy-label" aria-live="polite">Copy</span>
+                            </button>
+                        </div>
+
+                        <pre><code>git clone --branch v2.0.0 https://github.com/n3rz4s/sios-bootloader.git
+cd sios-bootloader
+
+rustup target add x86_64-unknown-uefi
+
+cargo test --locked --lib
+
+cargo build --locked --release \
+    --target x86_64-unknown-uefi \
+    --bin sios-bootloader</code></pre>
+                    </div>
+
+                    <p>
+                        The resulting EFI executable is located at
+                    </p>
+
+                    <div class="code-block">
+                        <pre><code>target/x86_64-unknown-uefi/release/sios-bootloader.efi</code></pre>
+                    </div>
+
+                    <p>
+                        Copy this executable as <code>BOOTX64.EFI</code>
+                        during installation.
+                    </p>
+                </section>
+
+                <section class="installation-step" id="install">
+                    <h2>Install the boot files</h2>
+
+                    <p>
+                        Prepare the directory structure on the EFI
+                        system partition.
+                    </p>
+
+                    <pre class="installation-tree">/boot/
+├── EFI/
+│   └── SIOS/
+│       ├── BOOTX64.EFI
+│       └── cfg/
+│           └── config.sios
+├── vmlinuz-linux
+└── initramfs-linux.img</pre>
+
+                    <p>
+                        The following commands assume you have prepared
+                        BOOTX64.EFI and edited config.sios in your
+                        current directory.
+                    </p>
+
+                    <div class="code-block">
+                        <div class="code-header">
+                            <span class="code-filename">Terminal</span>
+
+                            <button class="code-copy" type="button" hidden>
+                                <span class="icon icon-copy icon-small"></span>
+                                <span class="icon icon-check icon-small"></span>
+                                <span class="code-copy-label" aria-live="polite">Copy</span>
+                            </button>
+                        </div>
+
+                        <pre><code>sudo mkdir -p /boot/EFI/SIOS/cfg
+
+sudo cp -n BOOTX64.EFI /boot/EFI/SIOS/
+sudo cp -n config.sios /boot/EFI/SIOS/cfg/
+
+sync</code></pre>
+                    </div>
+
+                    <p>
+                        These commands preserve existing destination
+                        files. For an upgrade, back up and replace the
+                        previous files explicitly.
+                    </p>
+
+                    <div class="notice">
+                        <strong class="notice-title">Boot configuration</strong>
+
+                        <p>
+                            Replace all example kernel paths, initrd
+                            paths and root UUID values with those of
+                            your actual installation.
+                        </p>
+                    </div>
+
+                    <a class="link" href="configuration.html">
+                        Read the configuration reference
+                        <span class="icon icon-arrow-right"></span>
+                    </a>
+                </section>
+
+                <section class="installation-step" id="firmware">
+                    <h2>Register a UEFI boot entry</h2>
+
+                    <p>
+                        You can start SIOS directly through the
+                        firmware's Boot from File option or create
+                        a persistent UEFI boot entry using efibootmgr.
+                    </p>
+
+                    <div class="notice notice-warning">
+                        <strong class="notice-title">Check the device first</strong>
+
+                        <p>
+                            The following example assumes that the ESP
+                            is partition 1 on /dev/nvme0n1. Substitute
+                            the correct disk and partition number.
+                        </p>
+                    </div>
+
+                    <div class="code-block">
+                        <div class="code-header">
+                            <span class="code-filename">Terminal</span>
+
+                            <button class="code-copy" type="button" hidden>
+                                <span class="icon icon-copy icon-small"></span>
+                                <span class="icon icon-check icon-small"></span>
+                                <span class="code-copy-label" aria-live="polite">Copy</span>
+                            </button>
+                        </div>
+
+                        <pre><code>sudo efibootmgr --create-only \
+    --disk /dev/nvme0n1 \
+    --part 1 \
+    --label "SIOS Bootloader" \
+    --loader '\EFI\SIOS\BOOTX64.EFI'
+
+sudo efibootmgr -v</code></pre>
+                    </div>
+
+                    <p>
+                        The create-only option preserves the existing
+                        boot order. Identify the assigned boot entry number
+                        and use BootNext for a one-time test.
+                    </p>
+
+                    <div class="code-block">
+                        <pre><code>sudo efibootmgr --bootnext 0007</code></pre>
+                    </div>
+
+                    <p>
+                        Replace <code>0007</code> with the entry number
+                        assigned to SIOS. After a successful test, select
+                        SIOS as the default through firmware settings.
+                    </p>
+                </section>
+
+                <section class="installation-step" id="boot">
+                    <h2>First boot</h2>
+
+                    <p>
+                        Start SIOS from the firmware boot menu.
+                        The graphical interface should display the
+                        entries defined in your configuration.
+                    </p>
+
+                    <div class="table-container">
+                        <table class="docs-table">
+                            <thead>
+                                <tr>
+                                    <th>Key</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                <tr>
+                                    <td><kbd class="installation-key">↑</kbd></td>
+                                    <td>Select previous entry</td>
+                                </tr>
+
+                                <tr>
+                                    <td><kbd class="installation-key">↓</kbd></td>
+                                    <td>Select next entry</td>
+                                </tr>
+
+                                <tr>
+                                    <td><kbd class="installation-key">Enter</kbd></td>
+                                    <td>Boot selected entry</td>
+                                </tr>
+
+                                <tr>
+                                    <td><kbd class="installation-key">Esc</kbd></td>
+                                    <td>Cancel automatic boot</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <p>
+                        After Linux starts, verify the kernel command
+                        line and mounted root filesystem.
+                    </p>
+
+                    <div class="code-block">
+                        <pre><code>cat /proc/cmdline
+findmnt /</code></pre>
+                    </div>
+                </section>
+
+                <section id="troubleshooting">
+                    <h2>Troubleshooting</h2>
+
+                    <details class="installation-faq">
+                        <summary>Firmware refuses to start SIOS</summary>
+
+                        <p>
+                            Check the firmware architecture, Secure Boot
+                            policy, executable integrity and EFI file path.
+                        </p>
+                    </details>
+
+                    <details class="installation-faq">
+                        <summary>Configuration file cannot be loaded</summary>
+
+                        <p>
+                            Ensure that /EFI/SIOS/cfg/config.sios exists
+                            on the same volume as the SIOS executable.
+                        </p>
+                    </details>
+
+                    <details class="installation-faq">
+                        <summary>Linux cannot mount the root filesystem</summary>
+
+                        <p>
+                            Verify the root filesystem UUID, initramfs,
+                            filesystem-specific options and any required
+                            encryption parameters.
+                        </p>
+                    </details>
+
+                    <details class="installation-faq">
+                        <summary>Automatic boot does not start</summary>
+
+                        <p>
+                            Check the default entry ID and timeout.
+                            Keyboard navigation and Escape cancel the
+                            active countdown.
+                        </p>
+                    </details>
+                </section>
+
+                <nav class="docs-pagination" aria-label="Documentation pages">
+                    <a class="docs-pagination-link" href="index.html">
+                        <small>Previous</small>
+                        ← Introduction
+                    </a>
+
+                    <a class="docs-pagination-link docs-pagination-next" href="configuration.html">
+                        <small>Next</small>
+                        Configuration →
+                    </a>
+                </nav>
+            </article>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-inner">
+            <p class="footer-copyright">
+                © 2026 SIOS Corporation. Developed by n3rz4s.
+            </p>
+
+            <div class="footer-links">
+                <a class="footer-link" href="index.html">Documentation</a>
+                <a class="footer-link" href="../releases.html">Releases</a>
+                <a class="footer-link" href="https://github.com/n3rz4s/sios-bootloader">
+                    GitHub
+                </a>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>

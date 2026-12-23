@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Releases — SIOS Bootloader</title>
+
+    <meta
+        name="description"
+        content="Download official SIOS Bootloader releases for x86_64 UEFI systems, configuration examples and source code."
+    >
+
+    <meta name="theme-color" content="#080810">
+
+    <link
+        rel="canonical"
+        href="https://n3rz4s.github.io/sios-bootloader/releases.html"
+    >
+
+    <link rel="icon" href="assets/favicon.png" sizes="96x96">
+
+    <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    >
+
+    <link rel="stylesheet" href="assets/css/main.css">
+    <link rel="stylesheet" href="assets/css/pages/releases.css">
+
+    <script src="assets/js/navigation.js" defer></script>
+</head>
+
+<body>
+    <header class="navigation">
+        <nav class="container navigation-inner" aria-label="Main navigation">
+            <a class="navigation-brand" href="index.html">
+                <img src="assets/favicon.png" width="42" height="42" alt="">
+                <span>SIOS Bootloader</span>
+            </a>
+
+            <ul class="navigation-links" id="navigation-links">
+                <li><a class="navigation-link" href="index.html">Overview</a></li>
+                <li><a class="navigation-link" href="docs/index.html">Documentation</a></li>
+                <li><a class="navigation-link" href="docs/architecture.html">Architecture</a></li>
+                <li><a class="navigation-link" href="releases.html" aria-current="page">Releases</a></li>
+            </ul>
+
+            <div class="navigation-actions">
+                <a
+                    class="button button-outline button-small navigation-github"
+                    href="https://github.com/n3rz4s/sios-bootloader"
+                    aria-label="GitHub repository"
+                >
+                    <span class="icon icon-github"></span>
+                    <span class="navigation-github-text">GitHub</span>
+                </a>
+
+                <button
+                    class="button button-outline button-icon navigation-toggle"
+                    type="button"
+                    aria-label="Open navigation"
+                    aria-expanded="false"
+                    aria-controls="navigation-links"
+                >
+                    <span class="icon icon-menu"></span>
+                    <span class="icon icon-close"></span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <main>
+        <header class="page-header">
+            <div class="container">
+                <span class="eyebrow">SIOS / Releases</span>
+
+                <h1>Releases</h1>
+
+                <p class="lead">
+                    Download official SIOS Bootloader builds,
+                    explore release notes and access the source code.
+                </p>
+            </div>
+        </header>
+
+        <div class="container release-layout">
+            <section class="release-featured">
+                <div>
+                    <span class="release-status">
+                        <span class="icon icon-check icon-small"></span>
+                        Official stable release
+                    </span>
+
+                    <h2>
+                        SIOS Bootloader
+                        <span class="text-gradient">2.0.0</span>
+                    </h2>
+
+                    <p>
+                        Native Linux boot, declarative configuration,
+                        advanced storage selection and a graphical
+                        boot environment for x86_64 UEFI systems.
+                    </p>
+
+                    <div class="button-group">
+                        <a
+                            class="button button-primary"
+                            href="https://github.com/n3rz4s/sios-bootloader/releases/download/v2.0.0/BOOTX64.EFI"
+                        >
+                            <span class="icon icon-download"></span>
+                            Download EFI
+                        </a>
+
+                        <a
+                            class="button button-secondary"
+                            href="docs/installation.html"
+                        >
+                            <span class="icon icon-book"></span>
+                            Installation guide
+                        </a>
+                    </div>
+                </div>
+
+                <img
+                    class="release-logo"
+                    src="assets/bootloader-logo.png"
+                    width="1254"
+                    height="1254"
+                    alt=""
+                >
+            </section>
+
+            <section class="release-assets">
+                <h2>Release assets</h2>
+
+                <div class="release-files">
+                    <a
+                        class="release-file"
+                        href="https://github.com/n3rz4s/sios-bootloader/releases/download/v2.0.0/BOOTX64.EFI"
+                    >
+                        <div class="release-file-info">
+                            <span class="icon icon-cpu icon-medium"></span>
+
+                            <div>
+                                <span class="release-file-name">BOOTX64.EFI</span>
+                                <span class="release-file-description">
+                                    x86_64 UEFI executable
+                                </span>
+                            </div>
+                        </div>
+
+                        <span class="icon icon-download"></span>
+                    </a>
+
+                    <a
+                        class="release-file"
+                        href="https://github.com/n3rz4s/sios-bootloader/releases/download/v2.0.0/config.sios"
+                    >
+                        <div class="release-file-info">
+                            <span class="icon icon-settings icon-medium"></span>
+
+                            <div>
+                                <span class="release-file-name">config.sios</span>
+                                <span class="release-file-description">
+                                    Example boot configuration
+                                </span>
+                            </div>
+                        </div>
+
+                        <span class="icon icon-download"></span>
+                    </a>
+
+                    <a
+                        class="release-file"
+                        href="https://github.com/n3rz4s/sios-bootloader/releases/download/v2.0.0/SHA256SUMS"
+                    >
+                        <div class="release-file-info">
+                            <span class="icon icon-check icon-medium"></span>
+
+                            <div>
+                                <span class="release-file-name">SHA256SUMS</span>
+                                <span class="release-file-description">
+                                    Release file integrity checks
+                                </span>
+                            </div>
+                        </div>
+
+                        <span class="icon icon-download"></span>
+                    </a>
+
+                    <a
+                        class="release-file"
+                        href="https://github.com/n3rz4s/sios-bootloader/archive/refs/tags/v2.0.0.zip"
+                    >
+                        <div class="release-file-info">
+                            <span class="icon icon-terminal icon-medium"></span>
+
+                            <div>
+                                <span class="release-file-name">Source code (.zip)</span>
+                                <span class="release-file-description">
+                                    Complete source tree for v2.0.0
+                                </span>
+                            </div>
+                        </div>
+
+                        <span class="icon icon-download"></span>
+                    </a>
+
+                    <a
+                        class="release-file"
+                        href="https://github.com/n3rz4s/sios-bootloader/archive/refs/tags/v2.0.0.tar.gz"
+                    >
+                        <div class="release-file-info">
+                            <span class="icon icon-terminal icon-medium"></span>
+
+                            <div>
+                                <span class="release-file-name">Source code (.tar.gz)</span>
+                                <span class="release-file-description">
+                                    Compressed source archive
+                                </span>
+                            </div>
+                        </div>
+
+                        <span class="icon icon-download"></span>
+                    </a>
+                </div>
+            </section>
+
+            <section class="release-notes">
+                <span class="eyebrow">Release notes</span>
+
+                <h2>What's new in 2.0.0</h2>
+
+                <p>
+                    SIOS Bootloader 2.0.0 brings the native Linux
+                    boot infrastructure together with a configurable
+                    boot manager and a redesigned runtime architecture.
+                </p>
+
+                <h3>Declarative boot configuration</h3>
+
+                <ul>
+                    <li>External config.sios configuration file.</li>
+                    <li>Multiple independent boot entries.</li>
+                    <li>Custom entry labels and UI bindings.</li>
+                    <li>Root filesystem UUID support.</li>
+                    <li>Default entry selection.</li>
+                    <li>Configurable automatic boot countdown.</li>
+                </ul>
+
+                <h3>Native Linux boot</h3>
+
+                <ul>
+                    <li>Direct x86_64 Linux kernel handoff.</li>
+                    <li>Linux boot protocol capability evaluation.</li>
+                    <li>Multiple initrd images.</li>
+                    <li>Physical memory placement validation.</li>
+                    <li>Four-level and five-level paging support.</li>
+                    <li>UEFI to E820 memory map conversion.</li>
+                </ul>
+
+                <h3>Storage and firmware</h3>
+
+                <ul>
+                    <li>Self-volume selection.</li>
+                    <li>Automatic boot file discovery.</li>
+                    <li>GPT partition selection through PARTUUID.</li>
+                    <li>Linux EFI stub execution.</li>
+                    <li>EFI application chainloading.</li>
+                </ul>
+
+                <h3>Runtime architecture</h3>
+
+                <ul>
+                    <li>Modular native boot preparation.</li>
+                    <li>Dedicated configuration loading.</li>
+                    <li>Event-driven keyboard and countdown handling.</li>
+                    <li>Separate boot target dispatch.</li>
+                    <li>Structured runtime error handling.</li>
+                </ul>
+
+                <h3>Verify downloaded files</h3>
+
+                <p>
+                    Download BOOTX64.EFI, config.sios and SHA256SUMS
+                    into the same directory. Verify the files before
+                    installation.
+                </p>
+
+                <div class="code-block">
+                    <pre><code>sha256sum --check SHA256SUMS</code></pre>
+                </div>
+
+                <p>
+                    Confirm that both files report OK.
+                    A checksum verifies file integrity. Publisher
+                    authentication requires a trusted signature.
+                </p>
+            </section>
+
+            <section class="release-history">
+                <div>
+                    <h3>Release history</h3>
+
+                    <p>
+                        Explore previous versions and development
+                        milestones on GitHub.
+                    </p>
+                </div>
+
+                <a
+                    class="button button-outline"
+                    href="https://github.com/n3rz4s/sios-bootloader/releases"
+                >
+                    <span class="icon icon-github"></span>
+                    All releases
+                </a>
+            </section>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-inner">
+            <p class="footer-copyright">
+                © 2026 SIOS Corporation. Developed by n3rz4s.
+            </p>
+
+            <div class="footer-links">
+                <a class="footer-link" href="index.html">Overview</a>
+                <a class="footer-link" href="docs/index.html">Documentation</a>
+                <a class="footer-link" href="https://github.com/n3rz4s/sios-bootloader">GitHub</a>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>

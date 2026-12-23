@@ -1,5 +1,6 @@
 pub mod boot_params;
 pub mod command_line;
+pub mod compatibility;
 pub mod e820;
 pub mod error;
 pub mod header;
@@ -35,3 +36,8 @@ pub use protocol::{E820MemoryType, SecureBootMode};
 pub use e820::{E820Map, E820MapError};
 
 pub(crate) use setup_data::__sios_linux_write_e820_extension;
+
+pub use compatibility::{
+    __sios_x86_64_validate_compatibility, KernelCapabilities, LAST_KNOWN_PROTOCOL,
+    ProtocolCompatibility,
+};

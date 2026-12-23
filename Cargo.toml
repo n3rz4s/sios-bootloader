@@ -1,27 +1,23 @@
 [package]
 name = "sios-bootloader"
-version = "0.1.0"
+version = "2.0.0"
 edition = "2024"
 
 [dependencies]
-[target.'cfg(target_os = "uefi")'.dependencies]
-uefi = {
-    version = "0.35",
-    features = [
-        "alloc",
-        "global_allocator",
-        "panic_handler",
-    ]
-}
 
+[target.'cfg(target_os = "uefi")'.dependencies.uefi]
+version = "0.35"
+features = [
+    "alloc",
+    "global_allocator",
+    "panic_handler",
+]
 
-[target.'cfg(not(target_os = "uefi"))'.dependencies]
-uefi = {
-    version = "0.35",
-    features = [
-        "alloc",
-    ]
-}
+[target.'cfg(not(target_os = "uefi"))'.dependencies.uefi]
+version = "0.35"
+features = [
+    "alloc",
+]
 
 [profile.release]
 opt-level = 3
@@ -33,10 +29,12 @@ debug = false
 incremental = false
 overflow-checks = true
 
+[profile.dev]
+panic = "abort"
+
 [features]
 default = []
 chainload-test = []
-
 
 [[bin]]
 name = "chainload_test"

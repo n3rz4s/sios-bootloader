@@ -1,0 +1,36 @@
+boot {
+    default: 1
+
+    timeout {
+        id: "boot-timeout"
+        duration: 15s
+        text: "Boot in {timeout}s"
+    }
+
+    entry {
+        id: 1
+        type: linux
+        text: "Arch Linux"
+        button: "arch-linux"
+
+        volume: "self"
+
+        kernel: "/vmlinuz-linux"
+        initrd: "/initramfs-linux.img"
+
+        root-uuid: "01234567-89ab-4cde-8123-456789abcdef"
+
+        args: "rw loglevel=3 quiet"
+    }
+
+    entry {
+        id: 2
+        type: efi
+        text: "Windows Boot Manager"
+        button: "windows"
+
+        volume: "auto"
+
+        image: "/EFI/Microsoft/Boot/bootmgfw.efi"
+    }
+}

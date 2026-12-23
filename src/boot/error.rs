@@ -5,6 +5,9 @@ pub enum BootError {
     EmptyEntryName,
     EntryNameTooLong,
 
+    InvalidButton,
+    DuplicateButton,
+
     InvalidPath,
     PathTooLong,
 
@@ -29,13 +32,17 @@ impl fmt::Display for BootError {
         let message = match self {
             Self::EmptyEntryName => "Boot entry name is empty",
 
-            Self::EntryNameTooLong => "Boot entry name exceeds maximum length",
+            Self::EntryNameTooLong => "Boot entry name is too long",
 
-            Self::InvalidPath => "Invalid boot file path",
+            Self::InvalidButton => "Invalid button identifier",
 
-            Self::PathTooLong => "Boot file path exceeds maximum length",
+            Self::DuplicateButton => "Duplicate button identifier",
 
-            Self::EmbeddedNul => "String contains an embedded NUL byte",
+            Self::InvalidPath => "Invalid boot path",
+
+            Self::PathTooLong => "Boot path is too long",
+
+            Self::EmbeddedNul => "Embedded NUL character",
 
             Self::DuplicateEntryId => "Duplicate boot entry ID",
 
@@ -43,9 +50,9 @@ impl fmt::Display for BootError {
 
             Self::DefaultEntryDisabled => "Default boot entry is disabled",
 
-            Self::NoEntries => "No boot entries available",
+            Self::NoEntries => "No boot entries",
 
-            Self::NoBootableEntries => "No enabled boot entries available",
+            Self::NoBootableEntries => "No enabled boot entries",
 
             Self::EntryNotFound => "Boot entry not found",
 

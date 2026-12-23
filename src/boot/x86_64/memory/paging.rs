@@ -75,22 +75,22 @@ impl PagingCapabilities {
 
         validate_physical_address_width(physical_address_bits)?;
 
-        let max_basic_leaf = unsafe { __cpuid(0) }.eax;
+        let max_basic_leaf = __cpuid(0).eax;
 
         let five_level_paging = if max_basic_leaf >= 7 {
-            unsafe { __cpuid_count(7, 0) }.ecx & (1 << 16) != 0
+            __cpuid_count(7, 0).ecx & (1 << 16) != 0
         } else {
             false
         };
 
         let no_execute = if max_extended_leaf >= 0x8000_0001 {
-            unsafe { __cpuid(0x8000_0001) }.edx & (1 << 20) != 0
+            __cpuid(0x8000_0001).edx & (1 << 20) != 0
         } else {
             false
         };
 
         let global_pages = if max_basic_leaf >= 1 {
-            unsafe { __cpuid(1) }.edx & (1 << 13) != 0
+            __cpuid(1).edx & (1 << 13) != 0
         } else {
             false
         };

@@ -1,0 +1,141 @@
+.pipeline {
+    display: flex;
+    flex-direction: column;
+
+    margin-block: 36px;
+}
+
+.pipeline-stage {
+    position: relative;
+
+    display: grid;
+
+    grid-template-columns: 48px minmax(0, 1fr);
+
+    gap: 22px;
+
+    padding-bottom: 32px;
+}
+
+.pipeline-stage:not(:last-child)::before {
+    position: absolute;
+
+    top: 48px;
+    bottom: 0;
+    left: 23px;
+
+    width: 2px;
+
+    background: linear-gradient(
+        var(--color-accent-border),
+        var(--color-accent)
+    );
+
+    content: "";
+}
+
+.pipeline-number {
+    position: relative;
+
+    display: grid;
+
+    place-items: center;
+
+    width: 48px;
+    height: 48px;
+
+    background-color: #1a1430;
+
+    border: 1px solid var(--color-accent-border);
+
+    border-radius: 50%;
+
+    color: var(--color-accent-light);
+
+    font-family: var(--font-monospace);
+    font-size: 14px;
+}
+
+.pipeline-body {
+    padding: 24px;
+
+    background-color: var(--color-surface);
+
+    border: 1px solid var(--color-border);
+
+    border-radius: var(--radius-large);
+
+    transition: border-color var(--transition-normal);
+}
+
+.pipeline-body:hover {
+    border-color: var(--color-accent-border);
+}
+
+.pipeline-body h3 {
+    margin: 0 0 12px;
+
+    font-size: 21px;
+}
+
+.pipeline-body p {
+    margin: 0;
+
+    font-size: 15px;
+}
+
+.pipeline-final .pipeline-number {
+    background-color: rgba(131, 221, 177, 0.08);
+
+    border-color: rgba(131, 221, 177, 0.3);
+
+    color: var(--color-success);
+}
+
+.pipeline-final .pipeline-body {
+    border-color: rgba(131, 221, 177, 0.22);
+}
+
+.architecture-module {
+    margin-block: 24px;
+
+    padding: 22px;
+
+    background-color: var(--color-background-secondary);
+
+    border-left: 2px solid var(--color-accent);
+
+    border-radius: var(--radius-medium);
+}
+
+.architecture-module h3 {
+    margin: 0 0 12px;
+}
+
+.architecture-module p {
+    margin: 0;
+}
+
+@media (max-width: 560px) {
+    .pipeline-stage {
+        grid-template-columns: 36px minmax(0, 1fr);
+
+        gap: 12px;
+    }
+
+    .pipeline-number {
+        width: 36px;
+        height: 36px;
+
+        font-size: 12px;
+    }
+
+    .pipeline-stage:not(:last-child)::before {
+        top: 36px;
+        left: 17px;
+    }
+
+    .pipeline-body {
+        padding: 18px;
+    }
+}

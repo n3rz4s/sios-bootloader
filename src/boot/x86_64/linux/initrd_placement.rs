@@ -52,7 +52,7 @@ impl InitrdPlacement {
             return Err(InitrdPlacementError::EmptyImage);
         }
 
-        if !header.protocol_version().at_least(2, 12) {
+        if !header.protocol_version().supports_native_x86_64_protocol() {
             return Err(InitrdPlacementError::UnsupportedProtocol);
         }
 

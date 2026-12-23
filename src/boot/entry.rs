@@ -8,6 +8,8 @@ pub const MAX_BOOT_PATH_LEN: usize = 1024;
 
 pub const MAX_BOOT_ENTRY_NAME_LEN: usize = 80;
 
+pub const MAX_BOOT_BUTTON_LEN: usize = 64;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BootEntryId(u32);
 
@@ -186,14 +188,23 @@ pub struct BootEntry {
 
     name: String,
 
+    button: String,
+
     target: BootTarget,
 
     enabled: bool,
 }
 
 impl BootEntry {
-    pub fn new(id: BootEntryId, name: impl Into<String>, target: BootTarget) -> BootResult<Self> {
+    pub fn new(
+        id: BootEntryId,
+        name: impl Into<String>,
+        button: impl Into<String>,
+        target: BootTarget,
+    ) -> BootResult<Self> {
         let name = name.into();
+
+        let button = button.into();
 
         if name.trim().is_empty() {
             return Err(BootError::EmptyEntryName);
@@ -207,9 +218,19 @@ impl BootEntry {
             return Err(BootError::EmbeddedNul);
         }
 
+        if button.is_empty()
+            || button.len() > MAX_BOOT_BUTTON_LEN
+            || !button
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        {
+            return Err(BootError::InvalidButton);
+        }
+
         Ok(Self {
             id,
             name,
+            button,
             target,
             enabled: true,
         })
@@ -217,6 +238,7 @@ impl BootEntry {
 
     pub fn with_enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+
         self
     }
 
@@ -226,6 +248,10 @@ impl BootEntry {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    pub fn button(&self) -> &str {
+        &self.button
     }
 
     pub const fn target(&self) -> &BootTarget {

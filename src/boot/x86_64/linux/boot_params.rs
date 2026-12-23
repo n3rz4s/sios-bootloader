@@ -277,7 +277,7 @@ impl BootParamsBuilder {
             return Err(BootParamsError::NotBzImage);
         }
 
-        if !header.protocol_version().at_least(2, 12) {
+        if !header.protocol_version().supports_native_x86_64_protocol() {
             return Err(BootParamsError::UnsupportedProtocol);
         }
 
@@ -828,5 +828,63 @@ mod tests {
             builder.set_kernel_placement(PhysicalAddress::new(0x1_0000_0000), 0x1000,),
             Err(BootParamsError::AddressAbove4GUnsupported),
         );
+    }
+
+    #[test]
+    fn future_protocol_preserves_extended_header() {
+        let mut image = make_kernel();
+
+        put_u16(&mut image, 0x206, 0x0210);
+
+        image[0x201] = 0x72;
+
+        image[0x26C..0x274].copy_from_slice(&[0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88]);
+
+        let kernel = crate::boot::LinuxKernelImage::parse(&image).unwrap();
+
+        kernel.validate_native_x86_64().unwrap();
+
+        let params = BootParamsBuilder::new(&image, kernel.header())
+            .unwrap()
+            .build();
+
+        assert_eq!(params.protocol_version(), 0x0210,);
+
+        assert_eq!(&params.as_bytes()[0x26C..0x274], &image[0x26C..0x274],);
+    }
+
+    #[test]
+    fn future_protocol_without_64bit_is_rejected() {
+        let mut image = make_kernel();
+
+        put_u16(&mut image, 0x206, 0x0210);
+
+        put_u16(&mut image, 0x236, 0);
+
+        let kernel = crate::boot::LinuxKernelImage::parse(&image).unwrap();
+
+        assert_eq!(
+            kernel.validate_native_x86_64(),
+            Err(crate::boot::KernelImageError::Not64BitKernel),
+        );
+    }
+
+    #[test]
+    fn unknown_optional_xloadflag_is_preserved() {
+        let mut image = make_kernel();
+
+        let flags = XLF_KERNEL_64 | 0x8000;
+
+        put_u16(&mut image, 0x236, flags);
+
+        let kernel = crate::boot::LinuxKernelImage::parse(&image).unwrap();
+
+        kernel.validate_native_x86_64().unwrap();
+
+        let params = BootParamsBuilder::new(&image, kernel.header())
+            .unwrap()
+            .build();
+
+        assert_eq!(&params.as_bytes()[0x236..0x238], &flags.to_le_bytes(),);
     }
 }

@@ -6,7 +6,7 @@ pub mod manager;
 pub mod storage;
 pub mod x86_64;
 
-pub use config::BootConfig;
+pub use config::{BootConfig, ConfigError, ConfigErrorKind, ConfigResult};
 
 pub use entry::{
     BootEntry, BootEntryId, BootEntryKind, BootPath, BootTarget, EfiTarget, LinuxNativeTarget,

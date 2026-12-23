@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Configuration — SIOS Bootloader</title>
+
+    <meta
+        name="description"
+        content="Complete config.sios reference for Linux boot entries, EFI chainloading, root UUIDs, storage selectors and automatic boot."
+    >
+
+    <meta name="theme-color" content="#080810">
+
+    <link
+        rel="canonical"
+        href="https://n3rz4s.github.io/sios-bootloader/docs/configuration.html"
+    >
+
+    <link rel="icon" href="../assets/favicon.png" sizes="96x96">
+
+    <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    >
+
+    <link rel="stylesheet" href="../assets/css/main.css">
+    <link rel="stylesheet" href="../assets/css/pages/documentation.css">
+    <link rel="stylesheet" href="../assets/css/pages/configuration.css">
+
+    <script src="../assets/js/navigation.js" defer></script>
+    <script src="../assets/js/clipboard.js" defer></script>
+</head>
+
+<body>
+    <header class="navigation">
+        <nav class="container navigation-inner" aria-label="Main navigation">
+            <a class="navigation-brand" href="../index.html">
+                <img src="../assets/favicon.png" width="42" height="42" alt="">
+                <span>SIOS Bootloader</span>
+            </a>
+
+            <ul class="navigation-links" id="navigation-links">
+                <li><a class="navigation-link" href="../index.html">Overview</a></li>
+                <li><a class="navigation-link" href="index.html" aria-current="page">Documentation</a></li>
+                <li><a class="navigation-link" href="architecture.html">Architecture</a></li>
+                <li><a class="navigation-link" href="../releases.html">Releases</a></li>
+            </ul>
+
+            <div class="navigation-actions">
+                <a
+                    class="button button-outline button-small navigation-github"
+                    href="https://github.com/n3rz4s/sios-bootloader"
+                    aria-label="GitHub repository"
+                >
+                    <span class="icon icon-github"></span>
+                    <span class="navigation-github-text">GitHub</span>
+                </a>
+
+                <button
+                    class="button button-outline button-icon navigation-toggle"
+                    type="button"
+                    aria-label="Open navigation"
+                    aria-expanded="false"
+                    aria-controls="navigation-links"
+                >
+                    <span class="icon icon-menu"></span>
+                    <span class="icon icon-close"></span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <main>
+        <header class="docs-header">
+            <div class="container">
+                <span class="eyebrow">Documentation / Configuration</span>
+
+                <h1>Boot configuration</h1>
+
+                <p class="lead">
+                    Define boot entries, select storage volumes
+                    and control the startup behavior of SIOS Bootloader.
+                </p>
+
+                <span class="docs-version">Version 2.0.0</span>
+            </div>
+        </header>
+
+        <div class="container docs-layout">
+            <aside class="docs-sidebar">
+                <nav class="docs-sidebar-group" aria-label="Documentation">
+                    <span class="docs-sidebar-title">Getting started</span>
+
+                    <a class="docs-sidebar-link" href="index.html">
+                        <span class="icon icon-book"></span>
+                        Introduction
+                    </a>
+
+                    <a class="docs-sidebar-link" href="installation.html">
+                        <span class="icon icon-download"></span>
+                        Installation
+                    </a>
+
+                    <a class="docs-sidebar-link" href="configuration.html" aria-current="page">
+                        <span class="icon icon-settings"></span>
+                        Configuration
+                    </a>
+
+                    <a class="docs-sidebar-link" href="architecture.html">
+                        <span class="icon icon-cpu"></span>
+                        Architecture
+                    </a>
+                </nav>
+
+                <nav class="docs-sidebar-group docs-sidebar-toc" aria-label="On this page">
+                    <span class="docs-sidebar-title">On this page</span>
+
+                    <a class="docs-sidebar-link" href="#overview">Overview</a>
+                    <a class="docs-sidebar-link" href="#example">Example</a>
+                    <a class="docs-sidebar-link" href="#entries">Entry fields</a>
+                    <a class="docs-sidebar-link" href="#targets">Boot targets</a>
+                    <a class="docs-sidebar-link" href="#volumes">Storage selectors</a>
+                    <a class="docs-sidebar-link" href="#root">Root UUID</a>
+                    <a class="docs-sidebar-link" href="#timeout">Automatic boot</a>
+                    <a class="docs-sidebar-link" href="#limits">Limits</a>
+                </nav>
+            </aside>
+
+            <article class="docs-content">
+                <section id="overview">
+                    <h2>Overview</h2>
+
+                    <p>
+                        SIOS Bootloader uses a declarative configuration
+                        file named <code>config.sios</code>.
+                    </p>
+
+                    <p>
+                        The configuration is loaded from the volume
+                        containing the bootloader executable.
+                    </p>
+
+                    <div class="code-block">
+                        <pre><code>/EFI/SIOS/cfg/config.sios</code></pre>
+                    </div>
+
+                    <p>
+                        The configuration contains a single
+                        <code>boot</code> block with one or more
+                        <code>entry</code> blocks.
+                    </p>
+                </section>
+
+                <section id="example">
+                    <h2>Example configuration</h2>
+
+                    <p>
+                        This example defines a native Linux entry
+                        and a Windows Boot Manager entry.
+                    </p>
+
+                    <div class="code-block">
+                        <div class="code-header">
+                            <span class="code-filename">config.sios</span>
+
+                            <button class="code-copy" type="button" hidden>
+                                <span class="icon icon-copy icon-small"></span>
+                                <span class="icon icon-check icon-small"></span>
+                                <span class="code-copy-label" aria-live="polite">Copy</span>
+                            </button>
+                        </div>
+
+                        <pre><code><span class="syntax-keyword">boot</span> {
+    <span class="syntax-property">default</span>: <span class="syntax-number">1</span>
+
+    <span class="syntax-keyword">timeout</span> {
+        <span class="syntax-property">id</span>: <span class="syntax-string">"boot-timeout"</span>
+        <span class="syntax-property">duration</span>: <span class="syntax-number">15s</span>
+        <span class="syntax-property">text</span>: <span class="syntax-string">"Boot in {timeout}s"</span>
+    }
+
+    <span class="syntax-keyword">entry</span> {
+        <span class="syntax-property">id</span>: <span class="syntax-number">1</span>
+        <span class="syntax-property">type</span>: linux
+        <span class="syntax-property">text</span>: <span class="syntax-string">"Arch Linux"</span>
+        <span class="syntax-property">button</span>: <span class="syntax-string">"arch-linux"</span>
+
+        <span class="syntax-property">volume</span>: <span class="syntax-string">"self"</span>
+
+        <span class="syntax-property">kernel</span>: <span class="syntax-string">"/vmlinuz-linux"</span>
+        <span class="syntax-property">initrd</span>: <span class="syntax-string">"/initramfs-linux.img"</span>
+
+        <span class="syntax-property">root-uuid</span>: <span class="syntax-string">"01234567-89ab-4cde-8123-456789abcdef"</span>
+
+        <span class="syntax-property">args</span>: <span class="syntax-string">"rw loglevel=3 quiet"</span>
+    }
+
+    <span class="syntax-keyword">entry</span> {
+        <span class="syntax-property">id</span>: <span class="syntax-number">2</span>
+        <span class="syntax-property">type</span>: efi
+        <span class="syntax-property">text</span>: <span class="syntax-string">"Windows"</span>
+        <span class="syntax-property">button</span>: <span class="syntax-string">"windows"</span>
+
+        <span class="syntax-property">volume</span>: <span class="syntax-string">"auto"</span>
+
+        <span class="syntax-property">image</span>: <span class="syntax-string">"/EFI/Microsoft/Boot/bootmgfw.efi"</span>
+    }
+}</code></pre>
+                    </div>
+
+                    <div class="notice notice-warning">
+                        <strong class="notice-title">Example values</strong>
+
+                        <p>
+                            Replace the example UUID, kernel paths and
+                            boot arguments before using this configuration.
+                        </p>
+                    </div>
+                </section>
+
+                <section id="entries">
+                    <h2>Entry fields</h2>
+
+                    <div class="config-reference">
+                        <div class="config-field">
+                            <div class="config-field-header">
+                                <code>id</code>
+                                <span class="config-field-type">integer</span>
+                                <span class="config-required">Required</span>
+                            </div>
+
+                            <p>
+                                Unique numeric identifier of the entry.
+                                Used by the default selection mechanism.
+                            </p>
+                        </div>
+
+                        <div class="config-field">
+                            <div class="config-field-header">
+                                <code>type</code>
+                                <span class="config-field-type">identifier</span>
+                                <span class="config-required">Required</span>
+                            </div>
+
+                            <p>
+                                Selects the boot backend.
+                                Supported values are linux, stub and efi.
+                            </p>
+                        </div>
+
+                        <div class="config-field">
+                            <div class="config-field-header">
+                                <code>text</code>
+                                <span class="config-field-type">string</span>
+                                <span class="config-required">Required</span>
+                            </div>
+
+                            <p>
+                                Human-readable entry label displayed
+                                in the graphical boot menu.
+                            </p>
+                        </div>
+
+                        <div class="config-field">
+                            <div class="config-field-header">
+                                <code>button</code>
+                                <span class="config-field-type">string</span>
+                                <span class="config-required">Required</span>
+                            </div>
+
+                            <p>
+                                Unique UI binding identifier. Accepts
+                                ASCII letters, digits, underscores
+                                and hyphens.
+                            </p>
+                        </div>
+
+                        <div class="config-field">
+                            <div class="config-field-header">
+                                <code>volume</code>
+                                <span class="config-field-type">string</span>
+                            </div>
+
+                            <p>
+                                Selects the volume containing the
+                                boot files. Defaults to self.
+                            </p>
+                        </div>
+
+                        <div class="config-field">
+                            <div class="config-field-header">
+                                <code>args</code>
+                                <span class="config-field-type">string</span>
+                            </div>
+
+                            <p>
+                                Additional kernel command-line arguments
+                                or EFI load options.
+                            </p>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="targets">
+                    <h2>Boot targets</h2>
+
+                    <div class="table-container">
+                        <table class="docs-table">
+                            <thead>
+                                <tr>
+                                    <th>Type</th>
+                                    <th>Required path</th>
+                                    <th>Boot method</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                <tr>
+                                    <td><code>linux</code></td>
+                                    <td><code>kernel</code></td>
+                                    <td>Native Linux handoff</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>stub</code></td>
+                                    <td><code>image</code></td>
+                                    <td>Linux EFI stub</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>efi</code></td>
+                                    <td><code>image</code></td>
+                                    <td>EFI chainloading</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3>Native Linux</h3>
+
+                    <p>
+                        The native backend loads a Linux bzImage
+                        and prepares the Linux boot protocol environment.
+                        Multiple initrd images are processed in their
+                        declared order.
+                    </p>
+
+                    <div class="code-block">
+                        <div class="code-header">
+                            <span class="code-filename">Native Linux entry</span>
+
+                            <button class="code-copy" type="button" hidden>
+                                <span class="icon icon-copy icon-small"></span>
+                                <span class="icon icon-check icon-small"></span>
+                                <span class="code-copy-label" aria-live="polite">Copy</span>
+                            </button>
+                        </div>
+
+                        <pre><code>entry {
+    id: 1
+    type: linux
+    text: "CachyOS"
+    button: "cachyos"
+
+    volume: "self"
+
+    kernel: "/vmlinuz-linux-cachyos"
+
+    initrd: "/amd-ucode.img"
+    initrd: "/initramfs-linux-cachyos.img"
+
+    root-uuid: "01234567-89ab-4cde-8123-456789abcdef"
+
+    args: "rw loglevel=3 quiet"
+}</code></pre>
+                    </div>
+
+                    <p>
+                        Include a separate microcode image only when
+                        required by your system. Place it before
+                        the main initramfs.
+                    </p>
+
+                    <h3>Linux EFI stub</h3>
+
+                    <div class="code-block">
+                        <pre><code>entry {
+    id: 2
+    type: stub
+    text: "Linux EFI Stub"
+    button: "linux-stub"
+
+    volume: "self"
+
+    image: "/EFI/Linux/linux.efi"
+
+    args: "quiet"
+}</code></pre>
+                    </div>
+
+                    <p>
+                        The stub backend accepts an EFI-compatible
+                        Linux image, optional root UUID and load options.
+                        Separate initrd fields are unavailable for this target.
+                        Supply a suitable self-contained image or the
+                        required stub-specific options.
+                    </p>
+
+                    <h3>EFI chainloading</h3>
+
+                    <div class="code-block">
+                        <pre><code>entry {
+    id: 3
+    type: efi
+    text: "Windows Boot Manager"
+    button: "windows"
+
+    volume: "auto"
+
+    image: "/EFI/Microsoft/Boot/bootmgfw.efi"
+}</code></pre>
+                    </div>
+
+                    <p>
+                        EFI entries accept an image path and optional
+                        load options. Linux-specific fields such as
+                        root-uuid, kernel and initrd are rejected.
+                    </p>
+                </section>
+
+                <section id="volumes">
+                    <h2>Storage selectors</h2>
+
+                    <p>
+                        A storage selector identifies the filesystem
+                        containing the kernel or EFI executable.
+                    </p>
+
+                    <div class="config-selector">
+                        <h3><code>volume: "self"</code></h3>
+
+                        <p>
+                            Uses the same volume from which SIOS
+                            Bootloader was started. This is the default.
+                        </p>
+                    </div>
+
+                    <div class="config-selector">
+                        <h3><code>volume: "auto"</code></h3>
+
+                        <p>
+                            Searches available firmware-readable volumes
+                            for the requested boot file. The lookup must
+                            resolve to a unique volume.
+                        </p>
+                    </div>
+
+                    <div class="config-selector">
+                        <h3><code>volume: "PARTUUID=…"</code></h3>
+
+                        <p>
+                            Selects a GPT partition using its unique
+                            partition identifier.
+                        </p>
+                    </div>
+
+                    <div class="code-block">
+                        <pre><code>volume: "PARTUUID=00112233-4455-6677-8899-aabbccddeeff"</code></pre>
+                    </div>
+
+                    <p>
+                        All paths are relative to the root of the
+                        selected volume. If the ESP is mounted at
+                        /boot, the Linux path /boot/vmlinuz-linux
+                        becomes /vmlinuz-linux in config.sios.
+                    </p>
+
+                    <p>
+                        Native Linux initrd images are read from
+                        the selected kernel volume.
+                    </p>
+                </section>
+
+                <section id="root">
+                    <h2>Root filesystem UUID</h2>
+
+                    <p>
+                        The <code>root-uuid</code> field identifies
+                        the filesystem Linux should mount as its root.
+                    </p>
+
+                    <div class="code-block">
+                        <pre><code>root-uuid: "01234567-89ab-4cde-8123-456789abcdef"</code></pre>
+                    </div>
+
+                    <p>
+                        SIOS constructs the corresponding Linux
+                        command-line argument automatically.
+                    </p>
+
+                    <div class="code-block">
+                        <pre><code>root=UUID=01234567-89ab-4cde-8123-456789abcdef</code></pre>
+                    </div>
+
+                    <h3>Find the current root UUID</h3>
+
+                    <div class="code-block">
+                        <div class="code-header">
+                            <span class="code-filename">Terminal</span>
+
+                            <button class="code-copy" type="button" hidden>
+                                <span class="icon icon-copy icon-small"></span>
+                                <span class="icon icon-check icon-small"></span>
+                                <span class="code-copy-label" aria-live="polite">Copy</span>
+                            </button>
+                        </div>
+
+                        <pre><code>findmnt -no UUID /
+lsblk -o NAME,FSTYPE,MOUNTPOINTS,UUID,PARTUUID</code></pre>
+                    </div>
+
+                    <div class="notice notice-warning">
+                        <strong class="notice-title">Conflicting root arguments</strong>
+
+                        <p>
+                            Do not specify root-uuid together with an
+                            existing root= kernel argument. The parser
+                            rejects conflicting root definitions.
+                        </p>
+                    </div>
+
+                    <p>
+                        Encrypted filesystems, logical volumes and Btrfs
+                        subvolumes may require additional kernel arguments.
+                        Preserve the parameters required by your existing
+                        Linux installation.
+                    </p>
+                </section>
+
+                <section id="timeout">
+                    <h2>Automatic boot</h2>
+
+                    <p>
+                        Automatic boot starts the selected default
+                        entry when the countdown reaches zero.
+                    </p>
+
+                    <h3>Simple timeout</h3>
+
+                    <div class="code-block">
+                        <pre><code>default: 1
+timeout: 15s</code></pre>
+                    </div>
+
+                    <h3>Custom countdown panel</h3>
+
+                    <div class="code-block">
+                        <div class="code-header">
+                            <span class="code-filename">Timeout configuration</span>
+
+                            <button class="code-copy" type="button" hidden>
+                                <span class="icon icon-copy icon-small"></span>
+                                <span class="icon icon-check icon-small"></span>
+                                <span class="code-copy-label" aria-live="polite">Copy</span>
+                            </button>
+                        </div>
+
+                        <pre><code>default: 1
+
+timeout {
+    id: "boot-timeout"
+    duration: 15s
+    text: "Boot in {timeout}s"
+}</code></pre>
+                    </div>
+
+                    <div class="table-container">
+                        <table class="docs-table">
+                            <thead>
+                                <tr>
+                                    <th>Property</th>
+                                    <th>Description</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                <tr>
+                                    <td><code>id</code></td>
+                                    <td>Optional unique timeout panel identifier.</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>duration</code></td>
+                                    <td>Countdown duration in seconds.</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>text</code></td>
+                                    <td>Display template containing one {timeout} placeholder.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <p>
+                        The placeholder is replaced with the remaining
+                        number of seconds. Navigation or Escape cancels
+                        the countdown.
+                    </p>
+
+                    <p>
+                        A nonzero timeout requires a valid default entry.
+                        Specify the duration only once. Timeout panel IDs
+                        must be distinct from boot button identifiers.
+                    </p>
+
+                    <h3>Disable automatic boot</h3>
+
+                    <div class="code-block">
+                        <pre><code>timeout: 0s</code></pre>
+                    </div>
+                </section>
+
+                <section id="limits">
+                    <h2>Configuration limits</h2>
+
+                    <div class="table-container">
+                        <table class="docs-table config-limits">
+                            <thead>
+                                <tr>
+                                    <th>Resource</th>
+                                    <th>Maximum</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                <tr><td>Configuration size</td><td>64 KiB</td></tr>
+                                <tr><td>Boot entries</td><td>128</td></tr>
+                                <tr><td>Initrd images per entry</td><td>16</td></tr>
+                                <tr><td>Boot path length</td><td>1024 bytes</td></tr>
+                                <tr><td>Entry label</td><td>80 bytes</td></tr>
+                                <tr><td>Button identifier</td><td>64 bytes</td></tr>
+                                <tr><td>Timeout identifier</td><td>64 bytes</td></tr>
+                                <tr><td>Timeout template</td><td>200 bytes</td></tr>
+                                <tr><td>Root UUID field</td><td>128 bytes</td></tr>
+                                <tr><td>Timeout duration</td><td>65535 seconds</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <nav class="docs-pagination" aria-label="Documentation pages">
+                    <a class="docs-pagination-link" href="installation.html">
+                        <small>Previous</small>
+                        ← Installation
+                    </a>
+
+                    <a class="docs-pagination-link docs-pagination-next" href="architecture.html">
+                        <small>Next</small>
+                        Architecture →
+                    </a>
+                </nav>
+            </article>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-inner">
+            <p class="footer-copyright">
+                © 2026 SIOS Corporation. Developed by n3rz4s.
+            </p>
+
+            <div class="footer-links">
+                <a class="footer-link" href="index.html">Documentation</a>
+                <a class="footer-link" href="../releases.html">Releases</a>
+                <a class="footer-link" href="https://github.com/n3rz4s/sios-bootloader">GitHub</a>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>

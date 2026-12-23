@@ -46,7 +46,7 @@ pub struct Element {
     style: Style,
 
     text: [u8; ELEMENT_TEXT_CAPACITY],
-    text_len: u8,
+    text_len: u16,
 }
 
 impl Element {
@@ -115,11 +115,9 @@ impl Element {
             return Err(ElementError::TextTooLong);
         }
 
-        self.text.fill(0);
-
         self.text[..bytes.len()].copy_from_slice(bytes);
 
-        self.text_len = bytes.len() as u8;
+        self.text_len = bytes.len() as u16;
 
         Ok(())
     }

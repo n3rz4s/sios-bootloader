@@ -1,1 +1,11 @@
-/target
+/target/
+/dist/
+
+.vscode/
+.idea/
+
+*.swp
+*.swo
+*~
+
+.DS_Store

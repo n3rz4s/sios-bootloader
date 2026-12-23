@@ -81,32 +81,17 @@ impl LinuxKernelImage {
     }
 
     pub fn validate_native_x86_64(&self) -> Result<(), KernelImageError> {
-        if self.header.image_kind() != LinuxImageKind::BzImage {
-            return Err(KernelImageError::NotBzImage);
-        }
-
-        if !self.header.protocol_version().at_least(2, 12) {
-            return Err(KernelImageError::UnsupportedProtocol);
-        }
-
-        let flags = self
-            .header
-            .xload_flags()
-            .ok_or(KernelImageError::MissingRequiredField)?;
-
-        if flags & XLF_KERNEL_64 == 0 {
-            return Err(KernelImageError::Not64BitKernel);
-        }
-
-        if self.header.syssize_bytes().is_none() {
-            return Err(KernelImageError::MissingRequiredField);
-        }
-
-        if self.header.init_size().is_none_or(|size| size == 0) {
-            return Err(KernelImageError::MissingRequiredField);
-        }
+        super::__sios_x86_64_validate_compatibility(&self.header)?;
 
         Ok(())
+    }
+
+    pub fn capabilities(&self) -> super::KernelCapabilities {
+        super::KernelCapabilities::from_header(&self.header)
+    }
+
+    pub fn compatibility(&self) -> super::ProtocolCompatibility {
+        self.header.protocol_version().compatibility()
     }
 
     pub fn header(&self) -> &SetupHeader {

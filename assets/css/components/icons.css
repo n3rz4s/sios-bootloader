@@ -1,0 +1,91 @@
+.icon {
+    display: inline-block;
+
+    flex-shrink: 0;
+
+    width: 20px;
+    height: 20px;
+
+    background-color: currentColor;
+
+    mask-image: var(--icon);
+    mask-position: center;
+    mask-repeat: no-repeat;
+    mask-size: contain;
+
+    -webkit-mask-image: var(--icon);
+    -webkit-mask-position: center;
+    -webkit-mask-repeat: no-repeat;
+    -webkit-mask-size: contain;
+
+    vertical-align: middle;
+
+    pointer-events: none;
+}
+
+.icon-small {
+    width: 16px;
+    height: 16px;
+}
+
+.icon-medium {
+    width: 24px;
+    height: 24px;
+}
+
+.icon-large {
+    width: 32px;
+    height: 32px;
+}
+
+.icon-github {
+    --icon: url("../../icons/github.svg");
+}
+
+.icon-menu {
+    --icon: url("../../icons/menu.svg");
+}
+
+.icon-close {
+    --icon: url("../../icons/close.svg");
+}
+
+.icon-download {
+    --icon: url("../../icons/download.svg");
+}
+
+.icon-copy {
+    --icon: url("../../icons/copy.svg");
+}
+
+.icon-check {
+    --icon: url("../../icons/check.svg");
+}
+
+.icon-arrow-right {
+    --icon: url("../../icons/arrow-right.svg");
+}
+
+.icon-external-link {
+    --icon: url("../../icons/external-link.svg");
+}
+
+.icon-book {
+    --icon: url("../../icons/book.svg");
+}
+
+.icon-cpu {
+    --icon: url("../../icons/cpu.svg");
+}
+
+.icon-terminal {
+    --icon: url("../../icons/terminal.svg");
+}
+
+.icon-layers {
+    --icon: url("../../icons/layers.svg");
+}
+
+.icon-settings {
+    --icon: url("../../icons/settings.svg");
+}

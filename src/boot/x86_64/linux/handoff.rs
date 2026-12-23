@@ -27,9 +27,9 @@ unsafe extern "C" {
 
 pub(crate) fn __sios_x86_64_linux_handoff_region()
 -> Result<(PhysicalAddress, u64), LinuxHandoffError> {
-    let start = unsafe { core::ptr::addr_of!(__sios_x86_64_linux_handoff_start) as u64 };
+    let start = core::ptr::addr_of!(__sios_x86_64_linux_handoff_start) as u64;
 
-    let end = unsafe { core::ptr::addr_of!(__sios_x86_64_linux_handoff_end) as u64 };
+    let end = core::ptr::addr_of!(__sios_x86_64_linux_handoff_end) as u64;
 
     if end <= start {
         return Err(LinuxHandoffError::InvalidTrampolineRange);

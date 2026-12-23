@@ -1,0 +1,22 @@
+<svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.7"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+>
+    <path d="M14 3H21V10"/>
+    <path d="M10 14L21 3"/>
+
+    <path d="
+        M10 5H5
+        A2 2 0 0 0 3 7
+        V19
+        A2 2 0 0 0 5 21
+        H17
+        A2 2 0 0 0 19 19
+        V14
+    "/>
+</svg>

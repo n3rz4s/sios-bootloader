@@ -1,5 +1,7 @@
 use super::error::KernelImageError;
 
+use super::protocol::SETUP_HEADER_MAX_SIZE;
+
 pub const BOOT_FLAG: u16 = 0xAA55;
 
 pub const LOAD_HIGH: u8 = 1 << 0;
@@ -41,7 +43,7 @@ impl BootProtocolVersion {
     }
 
     pub const fn at_least(self, major: u8, minor: u8) -> bool {
-        self.raw >= (((major as u16) << 8) | minor as u16)
+        self.effective_raw() >= (((major as u16) << 8) | minor as u16)
     }
 }
 
@@ -149,7 +151,7 @@ impl SetupHeader {
 
         if header_end < required_header_end(protocol_version)
             || header_end > image.len()
-            || header_length > 144
+            || header_length > SETUP_HEADER_MAX_SIZE
         {
             return Err(KernelImageError::InvalidHeaderLength);
         }
@@ -330,11 +332,11 @@ impl SetupHeader {
         }
 
         match (payload_offset, payload_length) {
-            (Some(0), Some(0)) => {}
+            (None, None) | (Some(0), Some(0)) => {}
 
             (Some(offset), Some(length)) if offset > 0 && length > 0 => {
-                let payload_end = (offset as u64)
-                    .checked_add(length as u64)
+                let payload_end = u64::from(offset)
+                    .checked_add(u64::from(length))
                     .ok_or(KernelImageError::InvalidPayload)?;
 
                 if let Some(protected_size) = syssize_bytes {
