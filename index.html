@@ -2,24 +2,13 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
+    <title>SIOS Bootloader v2.1.0 — Native Linux Boot for x86_64 UEFI</title>
 
-    <title>SIOS Bootloader v2.0.0 — Native Linux Boot for x86_64 UEFI</title>
+    <meta name="description" content="SIOS Bootloader is an independent open-source x86_64 UEFI bootloader written in Rust with native Linux kernel handoff, EFI chainloading and declarative boot configuration.">
 
-    <meta
-        name="description"
-        content="SIOS Bootloader is an independent, open-source x86_64 UEFI bootloader written in Rust, featuring native Linux kernel handoff, EFI chainloading, declarative boot configuration and a graphical boot environment."
-    >
-
-    <meta
-        name="keywords"
-        content="SIOS, SIOS Bootloader, Rust bootloader, UEFI bootloader, Linux bootloader, x86_64, EFI, native Linux boot, Linux kernel handoff, open source bootloader, n3rz4s"
-    >
-
+    <meta name="keywords" content="SIOS, SIOS Bootloader, Rust, UEFI, Linux bootloader, x86_64, EFI, kernel handoff, n3rz4s">
     <meta name="author" content="n3rz4s">
     <meta name="application-name" content="SIOS Bootloader">
     <meta name="theme-color" content="#080810">
@@ -27,261 +16,109 @@
     <meta name="robots" content="index, follow">
     <meta name="googlebot" content="index, follow">
 
-    <link
-        rel="canonical"
-        href="https://n3rz4s.github.io/sios-bootloader/"
-    >
+    <link rel="canonical" href="https://n3rz4s.github.io/sios-bootloader/">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="SIOS Bootloader">
     <meta property="og:locale" content="en_US">
-
-    <meta
-        property="og:title"
-        content="SIOS Bootloader v2.0.0 — Official Stable Release"
-    >
-
-    <meta
-        property="og:description"
-        content="An independent UEFI bootloader written in Rust. Native Linux kernel handoff, EFI chainloading and declarative boot configuration for modern x86_64 systems."
-    >
-
-    <meta
-        property="og:url"
-        content="https://n3rz4s.github.io/sios-bootloader/"
-    >
-
-    <meta
-        property="og:image"
-        content="https://n3rz4s.github.io/sios-bootloader/assets/bootloader-logo.png"
-    >
-
+    <meta property="og:title" content="SIOS Bootloader v2.1.0 — Critical EFI Handoff Fix">
+    <meta property="og:description" content="Native Linux boot, restored EFI runtime access and corrected transition page mappings for x86_64 UEFI systems.">
+    <meta property="og:url" content="https://n3rz4s.github.io/sios-bootloader/">
+    <meta property="og:image" content="https://n3rz4s.github.io/sios-bootloader/assets/bootloader-logo.png">
     <meta property="og:image:type" content="image/png">
     <meta property="og:image:width" content="1254">
     <meta property="og:image:height" content="1254">
     <meta property="og:image:alt" content="SIOS Bootloader">
 
     <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="SIOS Bootloader v2.1.0">
+    <meta name="twitter:description" content="An independent UEFI bootloader written in Rust. Native Linux boot and EFI chainloading.">
+    <meta name="twitter:image" content="https://n3rz4s.github.io/sios-bootloader/assets/bootloader-logo.png">
 
-    <meta
-        name="twitter:title"
-        content="SIOS Bootloader v2.0.0"
-    >
+    <link rel="icon" type="image/png" sizes="96x96" href="assets/favicon.png">
+    <link rel="apple-touch-icon" href="assets/favicon.png">
 
-    <meta
-        name="twitter:description"
-        content="Native Linux boot, EFI chainloading and declarative configuration for x86_64 UEFI systems."
-    >
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-    <meta
-        name="twitter:image"
-        content="https://n3rz4s.github.io/sios-bootloader/assets/bootloader-logo.png"
-    >
+    <link rel="preload" href="assets/bootloader-logo.png" as="image">
 
-    <meta
-        name="twitter:image:alt"
-        content="SIOS Bootloader"
-    >
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 
-    <link
-        rel="icon"
-        type="image/png"
-        sizes="96x96"
-        href="assets/favicon.png"
-    >
+    <link rel="stylesheet" href="assets/css/main.css">
+    <link rel="stylesheet" href="assets/css/pages/home.css">
 
-    <link
-        rel="apple-touch-icon"
-        href="assets/favicon.png"
-    >
-
-    <link
-        rel="preconnect"
-        href="https://fonts.googleapis.com"
-    >
-
-    <link
-        rel="preconnect"
-        href="https://fonts.gstatic.com"
-        crossorigin
-    >
-
-    <link
-        rel="preload"
-        href="assets/bootloader-logo.png"
-        as="image"
-        type="image/png"
-    >
-
-    <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-    >
-
-    <link
-        rel="stylesheet"
-        href="assets/css/main.css"
-    >
-
-    <link
-        rel="stylesheet"
-        href="assets/css/pages/home.css"
-    >
-
-    <script
-        src="assets/js/navigation.js"
-        defer
-    ></script>
-
-    <script
-        src="assets/js/background.js"
-        defer
-    ></script>
+    <script src="assets/js/navigation.js" defer></script>
+    <script src="assets/js/background.js" defer></script>
 </head>
 
 <body>
     <header class="navigation">
-        <nav
-            class="container navigation-inner"
-            aria-label="Main navigation"
-        >
-            <a
-                class="navigation-brand"
-                href="index.html"
-                aria-label="SIOS Bootloader homepage"
-            >
-                <img
-                    src="assets/favicon.png"
-                    width="42"
-                    height="42"
-                    alt=""
-                >
-
+        <nav class="container navigation-inner" aria-label="Main navigation">
+            <a class="navigation-brand" href="index.html">
+                <img src="assets/favicon.png" width="42" height="42" alt="">
                 <span>SIOS Bootloader</span>
             </a>
 
-            <ul
-                class="navigation-links"
-                id="navigation-links"
-            >
+            <ul class="navigation-links" id="navigation-links">
                 <li>
-                    <a
-                        class="navigation-link"
-                        href="index.html"
-                        aria-current="page"
-                    >
+                    <a class="navigation-link" href="index.html" aria-current="page">
                         Overview
                     </a>
                 </li>
-
                 <li>
-                    <a
-                        class="navigation-link"
-                        href="docs/index.html"
-                    >
+                    <a class="navigation-link" href="docs/index.html">
                         Documentation
                     </a>
                 </li>
-
                 <li>
-                    <a
-                        class="navigation-link"
-                        href="docs/architecture.html"
-                    >
+                    <a class="navigation-link" href="docs/architecture.html">
                         Architecture
                     </a>
                 </li>
-
                 <li>
-                    <a
-                        class="navigation-link"
-                        href="releases.html"
-                    >
+                    <a class="navigation-link" href="releases.html">
                         Releases
                     </a>
                 </li>
             </ul>
 
             <div class="navigation-actions">
-                <a
-                    class="button button-outline button-small navigation-github"
-                    href="https://github.com/n3rz4s/sios-bootloader"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="GitHub repository"
-                >
-                    <span
-                        class="icon icon-github"
-                        aria-hidden="true"
-                    ></span>
-
-                    <span class="navigation-github-text">
-                        GitHub
-                    </span>
-
-                    <span
-                        class="icon icon-external-link icon-small"
-                        aria-hidden="true"
-                    ></span>
+                <a class="button button-outline button-small navigation-github"
+                   href="https://github.com/n3rz4s/sios-bootloader"
+                   aria-label="GitHub repository">
+                    <span class="icon icon-github"></span>
+                    <span class="navigation-github-text">GitHub</span>
                 </a>
 
-                <button
-                    class="button button-outline button-icon navigation-toggle"
-                    type="button"
-                    aria-label="Open navigation"
-                    aria-expanded="false"
-                    aria-controls="navigation-links"
-                >
-                    <span
-                        class="icon icon-menu"
-                        aria-hidden="true"
-                    ></span>
-
-                    <span
-                        class="icon icon-close"
-                        aria-hidden="true"
-                    ></span>
+                <button class="button button-outline button-icon navigation-toggle"
+                        type="button"
+                        aria-label="Open navigation"
+                        aria-expanded="false"
+                        aria-controls="navigation-links">
+                    <span class="icon icon-menu"></span>
+                    <span class="icon icon-close"></span>
                 </button>
             </div>
         </nav>
     </header>
 
     <main>
-        <section
-            class="hero"
-            aria-labelledby="hero-title"
-        >
-            <canvas
-                class="hero-background"
-                id="hero-background"
-                aria-hidden="true"
-            ></canvas>
+        <section class="hero" aria-labelledby="hero-title">
+            <canvas id="hero-background"
+                    class="hero-background"
+                    aria-hidden="true"></canvas>
 
             <div class="container hero-inner">
                 <div class="hero-content">
-                    <a
-                        class="release-badge"
-                        href="releases.html"
-                    >
-                        <span
-                            class="release-indicator"
-                            aria-hidden="true"
-                        ></span>
-
-                        <span>
-                            v2.0.0 — Official Stable Release
-                        </span>
+                    <a class="release-badge" href="releases.html#efi-handoff">
+                        <span class="release-indicator" aria-hidden="true"></span>
+                        <span>v2.1.0 — Critical EFI Handoff Fix</span>
                     </a>
 
-                    <h1
-                        class="hero-title"
-                        id="hero-title"
-                    >
+                    <h1 class="hero-title" id="hero-title">
                         SIOS
-
-                        <span class="text-gradient">
-                            Bootloader
-                        </span>
+                        <span class="text-gradient">Bootloader</span>
                     </h1>
 
                     <p class="hero-description">
@@ -292,405 +129,246 @@
                     </p>
 
                     <div class="button-group">
-                        <a
-                            class="button button-primary button-large"
-                            href="releases.html"
-                        >
-                            <span
-                                class="icon icon-download"
-                                aria-hidden="true"
-                            ></span>
-
+                        <a class="button button-primary button-large"
+                           href="releases.html">
+                            <span class="icon icon-download"></span>
                             Download
                         </a>
 
-                        <a
-                            class="button button-secondary button-large"
-                            href="docs/index.html"
-                        >
-                            <span
-                                class="icon icon-book"
-                                aria-hidden="true"
-                            ></span>
-
-                            Read docs
+                        <a class="button button-secondary button-large"
+                           href="docs/index.html">
+                            <span class="icon icon-book"></span>
+                            Documentation
                         </a>
                     </div>
 
                     <div class="hero-platform">
                         <span>x86_64</span>
-
-                        <span
-                            class="hero-platform-divider"
-                            aria-hidden="true"
-                        ></span>
+                        <span class="hero-platform-divider"></span>
 
                         <span>UEFI</span>
-
-                        <span
-                            class="hero-platform-divider"
-                            aria-hidden="true"
-                        ></span>
+                        <span class="hero-platform-divider"></span>
 
                         <span>Rust</span>
+                        <span class="hero-platform-divider"></span>
 
-                        <span
-                            class="hero-platform-divider"
-                            aria-hidden="true"
-                        ></span>
-
-                        <span>no_std</span>
-
-                        <span
-                            class="hero-platform-divider"
-                            aria-hidden="true"
-                        ></span>
+                        <span>Open Source</span>
+                        <span class="hero-platform-divider"></span>
 
                         <span>GPL-3.0</span>
                     </div>
                 </div>
 
-                <div
-                    class="hero-art"
-                    aria-hidden="true"
-                >
+                <div class="hero-art" aria-hidden="true">
                     <div class="hero-orbit">
-                        <span
-                            class="orbit-point orbit-point-one"
-                        ></span>
-
-                        <span
-                            class="orbit-point orbit-point-two"
-                        ></span>
-
-                        <span
-                            class="orbit-point orbit-point-three"
-                        ></span>
+                        <span class="orbit-point orbit-point-one"></span>
+                        <span class="orbit-point orbit-point-two"></span>
+                        <span class="orbit-point orbit-point-three"></span>
                     </div>
 
-                    <img
-                        class="hero-logo"
-                        src="assets/bootloader-logo.png"
-                        width="1254"
-                        height="1254"
-                        fetchpriority="high"
-                        alt=""
-                    >
+                    <img class="hero-logo"
+                         src="assets/bootloader-logo.png"
+                         width="1254"
+                         height="1254"
+                         alt=""
+                         fetchpriority="high">
                 </div>
             </div>
         </section>
 
-        <section
-            class="features"
-            aria-label="Core features"
-        >
+        <section class="features" aria-label="Core features">
             <div class="container features-grid">
                 <article class="feature">
                     <div class="feature-icon">
-                        <span
-                            class="icon icon-cpu icon-medium"
-                            aria-hidden="true"
-                        ></span>
+                        <span class="icon icon-cpu icon-medium"></span>
                     </div>
 
-                    <div>
-                        <h2>Native Linux Boot</h2>
+                    <h2>Native Linux boot</h2>
 
-                        <p>
-                            Load the kernel and initramfs,
-                            prepare the Linux boot environment
-                            and transfer execution directly
-                            to the kernel.
-                        </p>
-                    </div>
+                    <p>
+                        Load the Linux kernel directly through the
+                        x86_64 Linux boot protocol with independent
+                        memory management and kernel placement.
+                    </p>
                 </article>
 
                 <article class="feature">
                     <div class="feature-icon">
-                        <span
-                            class="icon icon-layers icon-medium"
-                            aria-hidden="true"
-                        ></span>
+                        <span class="icon icon-layers icon-medium"></span>
                     </div>
 
-                    <div>
-                        <h2>EFI Chainloading</h2>
+                    <h2>EFI chainloading</h2>
 
-                        <p>
-                            Launch Windows Boot Manager,
-                            Linux EFI stubs and other
-                            firmware-compatible applications.
-                        </p>
-                    </div>
+                    <p>
+                        Launch EFI applications, Linux EFI stub
+                        images and compatible operating system
+                        boot managers.
+                    </p>
                 </article>
 
                 <article class="feature">
                     <div class="feature-icon">
-                        <span
-                            class="icon icon-terminal icon-medium"
-                            aria-hidden="true"
-                        ></span>
+                        <span class="icon icon-terminal icon-medium"></span>
                     </div>
 
-                    <div>
-                        <h2>Boot Configuration</h2>
+                    <h2>Declarative configuration</h2>
 
-                        <p>
-                            Define boot entries, storage selectors,
-                            kernel arguments and automatic boot
-                            behavior in config.sios.
-                        </p>
-                    </div>
+                    <p>
+                        Configure operating systems, storage volumes,
+                        kernel parameters and automatic boot through
+                        a single configuration file.
+                    </p>
                 </article>
             </div>
         </section>
 
-        <section
-            class="section"
-            aria-labelledby="interface-title"
-        >
+        <section class="section" aria-labelledby="interface-title">
             <div class="container showcase">
                 <div class="showcase-content">
-                    <span class="eyebrow">
-                        01 / Graphical interface
-                    </span>
+                    <span class="eyebrow">01 / Interface</span>
 
                     <h2 id="interface-title">
-                        Your systems.
-                        <br>
-                        One boot menu.
+                        Your operating systems.
+                        <span class="text-gradient">One interface.</span>
                     </h2>
 
                     <p>
-                        SIOS provides its own graphical environment
-                        with a framebuffer renderer, declarative UI
-                        tree, layout engine and keyboard-driven
-                        navigation.
+                        SIOS provides a graphical boot environment
+                        with keyboard navigation, configurable entries
+                        and automatic boot selection.
                     </p>
 
                     <p>
-                        Select an operating system manually or let
-                        the configurable countdown start your
-                        preferred entry automatically.
+                        The graphical interface runs directly through
+                        the UEFI Graphics Output Protocol before the
+                        operating system starts.
                     </p>
 
-                    <a
-                        class="link"
-                        href="docs/configuration.html"
-                    >
-                        Explore boot configuration
-
-                        <span
-                            class="icon icon-arrow-right"
-                            aria-hidden="true"
-                        ></span>
+                    <a class="link" href="docs/configuration.html">
+                        Explore configuration
+                        <span class="icon icon-arrow-right"></span>
                     </a>
                 </div>
 
-                <figure class="showcase-image">
-                    <a
-                        href="assets/boot-menu.png"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label="Open boot menu screenshot"
-                    >
-                        <img
-                            src="assets/boot-menu.png"
-                            width="1280"
-                            height="794"
-                            loading="lazy"
-                            decoding="async"
-                            alt="SIOS Bootloader graphical interface displaying Linux and Windows boot entries"
-                        >
-                    </a>
-                </figure>
+                <a class="showcase-image"
+                   href="assets/boot-menu.png"
+                   aria-label="Open boot menu screenshot">
+                    <img src="assets/boot-menu.png"
+                         loading="lazy"
+                         alt="SIOS Bootloader graphical boot menu">
+                </a>
             </div>
         </section>
 
-        <section
-            class="section section-secondary"
-            aria-labelledby="handoff-title"
-        >
+        <section class="section section-secondary"
+                 aria-labelledby="handoff-title">
             <div class="container showcase showcase-reverse">
-                <figure class="showcase-image">
-                    <a
-                        href="assets/boot-test.png"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label="Open native Linux handoff screenshot"
-                    >
-                        <img
-                            src="assets/boot-test.png"
-                            width="1280"
-                            height="836"
-                            loading="lazy"
-                            decoding="async"
-                            alt="Successful SIOS native Linux kernel handoff followed by early Linux initialization"
-                        >
-                    </a>
-                </figure>
+                <a class="showcase-image"
+                   href="assets/boot-test.png"
+                   aria-label="Open native handoff screenshot">
+                    <img src="assets/boot-test.png"
+                         loading="lazy"
+                         alt="SIOS Bootloader native Linux kernel handoff">
+                </a>
 
                 <div class="showcase-content">
-                    <span class="eyebrow">
-                        02 / Native kernel handoff
-                    </span>
+                    <span class="eyebrow">02 / Native execution</span>
 
                     <h2 id="handoff-title">
-                        From firmware to Linux.
+                        Direct kernel handoff.
                     </h2>
 
                     <p>
-                        SIOS implements the native x86_64 Linux
-                        boot process, including bzImage parsing,
-                        physical memory allocation, kernel placement,
-                        initrd placement and page table construction.
+                        SIOS prepares the Linux kernel, initial RAM
+                        disk, command line, physical memory and
+                        transition page tables before transferring
+                        execution to the kernel.
                     </p>
 
                     <p>
-                        After preparing the boot parameters and
-                        exiting UEFI boot services, SIOS transfers
-                        execution directly to the Linux kernel.
+                        Version 2.1.0 preserves the final EFI memory
+                        map and provides access to the EFI tables
+                        required during early kernel initialization.
                     </p>
 
-                    <p>
-                        The complete native boot path operates
-                        independently of GRUB and systemd-boot.
-                    </p>
-
-                    <a
-                        class="link"
-                        href="docs/architecture.html"
-                    >
-                        Explore the architecture
-
-                        <span
-                            class="icon icon-arrow-right"
-                            aria-hidden="true"
-                        ></span>
+                    <a class="link" href="docs/architecture.html#handoff">
+                        Understand the handoff
+                        <span class="icon icon-arrow-right"></span>
                     </a>
                 </div>
             </div>
         </section>
 
-        <section
-            class="section"
-            aria-labelledby="configuration-title"
-        >
+        <section class="section" aria-labelledby="configuration-title">
             <div class="container showcase">
                 <div class="showcase-content">
-                    <span class="eyebrow">
-                        03 / Declarative configuration
-                    </span>
+                    <span class="eyebrow">03 / Configuration</span>
 
                     <h2 id="configuration-title">
                         Configure once.
-                        <br>
-                        Boot your way.
+                        <span class="text-gradient">Boot directly.</span>
                     </h2>
 
                     <p>
-                        Manage operating systems through a single
-                        human-readable configuration file.
+                        Define boot entries and kernel arguments
+                        without modifying or recompiling the bootloader.
                     </p>
 
                     <p>
-                        Define kernel paths, initial RAM disks,
-                        root filesystem UUIDs, storage selectors
-                        and startup parameters without recompiling
-                        the bootloader.
+                        Existing configurations from version 2.0.0
+                        remain compatible with version 2.1.0.
                     </p>
 
-                    <p>
-                        Choose a default entry and customize
-                        the automatic boot countdown.
-                    </p>
-
-                    <a
-                        class="link"
-                        href="docs/configuration.html"
-                    >
+                    <a class="link" href="docs/configuration.html">
                         Configuration reference
-
-                        <span
-                            class="icon icon-arrow-right"
-                            aria-hidden="true"
-                        ></span>
+                        <span class="icon icon-arrow-right"></span>
                     </a>
                 </div>
 
                 <div class="code-block">
                     <div class="code-header">
-                        <span class="code-filename">
-                            config.sios
-                        </span>
-
-                        <a
-                            class="link"
-                            href="docs/configuration.html"
-                            aria-label="Open configuration documentation"
-                        >
-                            <span
-                                class="icon icon-external-link icon-small"
-                                aria-hidden="true"
-                            ></span>
-                        </a>
+                        <span class="code-filename">config.sios</span>
                     </div>
 
                     <pre><code><span class="syntax-keyword">boot</span> {
     <span class="syntax-property">default</span>: <span class="syntax-number">1</span>
-
-    <span class="syntax-keyword">timeout</span> {
-        <span class="syntax-property">id</span>: <span class="syntax-string">"boot-timeout"</span>
-        <span class="syntax-property">duration</span>: <span class="syntax-number">15s</span>
-        <span class="syntax-property">text</span>: <span class="syntax-string">"Boot in {timeout}s"</span>
-    }
+    <span class="syntax-property">timeout</span>: <span class="syntax-number">15s</span>
 
     <span class="syntax-keyword">entry</span> {
         <span class="syntax-property">id</span>: <span class="syntax-number">1</span>
-        <span class="syntax-property">type</span>: <span class="syntax-keyword">linux</span>
+        <span class="syntax-property">type</span>: linux
         <span class="syntax-property">text</span>: <span class="syntax-string">"Arch Linux"</span>
         <span class="syntax-property">button</span>: <span class="syntax-string">"arch-linux"</span>
-
         <span class="syntax-property">volume</span>: <span class="syntax-string">"self"</span>
-
         <span class="syntax-property">kernel</span>: <span class="syntax-string">"/vmlinuz-linux"</span>
         <span class="syntax-property">initrd</span>: <span class="syntax-string">"/initramfs-linux.img"</span>
-
         <span class="syntax-property">root-uuid</span>: <span class="syntax-string">"01234567-89ab-4cde-8123-456789abcdef"</span>
-        <span class="syntax-property">args</span>: <span class="syntax-string">"rw quiet"</span>
+        <span class="syntax-property">args</span>: <span class="syntax-string">"rw loglevel=3 quiet"</span>
     }
 }</code></pre>
                 </div>
             </div>
         </section>
 
-        <section
-            class="section section-secondary"
-            aria-labelledby="hardware-title"
-        >
-            <div class="container">
-                <div class="section-heading">
-                    <span class="eyebrow">
-                        04 / Platform support
-                    </span>
+        <section class="section section-secondary"
+                 aria-labelledby="hardware-title">
+            <div class="container showcase">
+                <div class="showcase-content">
+                    <span class="eyebrow">04 / Compatibility</span>
 
                     <h2 id="hardware-title">
-                        Tested on real hardware.
+                        Hardware and VM testing.
                     </h2>
 
                     <p>
-                        SIOS Bootloader has successfully booted
-                        Linux on physical x86_64 UEFI hardware,
-                        reaching the graphical login environment,
-                        and in virtualized environments using
-                        QEMU and OVMF.
+                        Earlier builds reached the graphical login
+                        screen on physical x86_64 UEFI hardware.
                     </p>
 
                     <p>
-                        Designed for modern x86_64 UEFI systems
-                        across hardware vendors, with compatibility
-                        determined by firmware services and kernel
-                        requirements.
+                        The v2.1.0 EFI handoff fix was tested
+                        using QEMU, OVMF and two CachyOS kernels,
+                        including simulated AMD SEV capability checks.
                     </p>
                 </div>
 
@@ -718,15 +396,10 @@
             </div>
         </section>
 
-        <section
-            class="section"
-            aria-labelledby="technology-title"
-        >
+        <section class="section" aria-labelledby="technology-title">
             <div class="container">
                 <div class="section-heading">
-                    <span class="eyebrow">
-                        05 / Technology
-                    </span>
+                    <span class="eyebrow">05 / Technology</span>
 
                     <h2 id="technology-title">
                         Built from the ground up.
@@ -735,113 +408,78 @@
                     <p>
                         Independent subsystems manage every stage
                         of the boot process, from firmware interaction
-                        and storage discovery to memory preparation
-                        and native kernel execution.
+                        to native kernel execution.
                     </p>
                 </div>
 
                 <div class="features-grid">
                     <article class="feature">
                         <div class="feature-icon">
-                            <span
-                                class="icon icon-cpu icon-medium"
-                                aria-hidden="true"
-                            ></span>
+                            <span class="icon icon-cpu icon-medium"></span>
                         </div>
 
-                        <div>
-                            <h2>Memory Management</h2>
+                        <h3>Memory management</h3>
 
-                            <p>
-                                Physical page allocation, memory
-                                placement validation, E820 conversion
-                                and four-level or five-level paging.
-                            </p>
-                        </div>
+                        <p>
+                            Physical page allocation, E820 conversion,
+                            kernel placement and transition page tables.
+                        </p>
                     </article>
 
                     <article class="feature">
                         <div class="feature-icon">
-                            <span
-                                class="icon icon-settings icon-medium"
-                                aria-hidden="true"
-                            ></span>
+                            <span class="icon icon-layers icon-medium"></span>
                         </div>
 
-                        <div>
-                            <h2>Storage Selection</h2>
+                        <h3>Firmware integration</h3>
 
-                            <p>
-                                Select boot volumes explicitly,
-                                discover files automatically or
-                                identify GPT partitions by PARTUUID.
-                            </p>
-                        </div>
+                        <p>
+                            UEFI storage access, filesystem discovery,
+                            EFI image execution and runtime information.
+                        </p>
                     </article>
 
                     <article class="feature">
                         <div class="feature-icon">
-                            <span
-                                class="icon icon-layers icon-medium"
-                                aria-hidden="true"
-                            ></span>
+                            <span class="icon icon-settings icon-medium"></span>
                         </div>
 
-                        <div>
-                            <h2>Protocol Compatibility</h2>
+                        <h3>Boot management</h3>
 
-                            <p>
-                                Evaluate known Linux kernel capabilities
-                                and boot requirements across supported
-                                and extended protocol revisions.
-                            </p>
-                        </div>
+                        <p>
+                            Declarative configuration, storage
+                            selectors and independent boot targets.
+                        </p>
                     </article>
                 </div>
             </div>
         </section>
 
-        <section
-            class="section download-section"
-            aria-labelledby="download-title"
-        >
+        <section class="section download-section"
+                 aria-labelledby="download-title">
             <div class="container">
-                <span class="eyebrow">
-                    SIOS Bootloader v2.0.0
-                </span>
+                <span class="eyebrow">SIOS Bootloader v2.1.0</span>
 
                 <h2 id="download-title">
-                    Ready to boot?
+                    Critical EFI handoff fix
                 </h2>
 
                 <p>
-                    Download the official stable release,
-                    configure your operating systems and start
-                    using SIOS on your x86_64 UEFI machine.
+                    Version 2.1.0 restores EFI variable access
+                    and corrects early EFI memory mappings.
+                    Existing v2.0.0 configurations remain compatible.
                 </p>
 
                 <div class="button-group">
-                    <a
-                        class="button button-primary button-large"
-                        href="releases.html"
-                    >
-                        <span
-                            class="icon icon-download"
-                            aria-hidden="true"
-                        ></span>
-
-                        Download v2.0.0
+                    <a class="button button-primary button-large"
+                       href="releases.html">
+                        <span class="icon icon-download"></span>
+                        Download v2.1.0
                     </a>
 
-                    <a
-                        class="button button-secondary button-large"
-                        href="docs/installation.html"
-                    >
-                        <span
-                            class="icon icon-book"
-                            aria-hidden="true"
-                        ></span>
-
+                    <a class="button button-secondary button-large"
+                       href="docs/installation.html">
+                        <span class="icon icon-book"></span>
                         Installation guide
                     </a>
                 </div>
@@ -852,88 +490,14 @@
     <footer class="footer">
         <div class="container footer-inner">
             <p class="footer-copyright">
-                © 2026 SIOS Corporation.
-                Developed by n3rz4s.
+                © 2026 SIOS Corporation. Developed by n3rz4s.
             </p>
 
-            <ul class="footer-links">
-                <li>
-                    <a
-                        class="footer-link"
-                        href="docs/index.html"
-                    >
-                        Documentation
-                    </a>
-                </li>
-
-                <li>
-                    <a
-                        class="footer-link"
-                        href="docs/installation.html"
-                    >
-                        Installation
-                    </a>
-                </li>
-
-                <li>
-                    <a
-                        class="footer-link"
-                        href="docs/configuration.html"
-                    >
-                        Configuration
-                    </a>
-                </li>
-
-                <li>
-                    <a
-                        class="footer-link"
-                        href="docs/architecture.html"
-                    >
-                        Architecture
-                    </a>
-                </li>
-
-                <li>
-                    <a
-                        class="footer-link"
-                        href="releases.html"
-                    >
-                        Releases
-                    </a>
-                </li>
-
-                <li>
-                    <a
-                        class="footer-link"
-                        href="https://github.com/n3rz4s/sios-bootloader/issues"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        Issues
-
-                        <span
-                            class="icon icon-external-link"
-                            aria-hidden="true"
-                        ></span>
-                    </a>
-                </li>
-
-                <li>
-                    <a
-                        class="footer-link"
-                        href="https://github.com/n3rz4s/sios-bootloader/blob/main/LICENSE"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        GPL-3.0
-
-                        <span
-                            class="icon icon-external-link"
-                            aria-hidden="true"
-                        ></span>
-                    </a>
-                </li>
-            </ul>
+            <div class="footer-links">
+                <a class="footer-link" href="docs/index.html">Documentation</a>
+                <a class="footer-link" href="releases.html">Releases</a>
+                <a class="footer-link" href="https://github.com/n3rz4s/sios-bootloader">GitHub</a>
+            </div>
         </div>
     </footer>
 </body>

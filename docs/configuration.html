@@ -2,32 +2,18 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
+    <title>Configuration — SIOS Bootloader v2.1.0</title>
 
-    <title>Configuration — SIOS Bootloader</title>
-
-    <meta
-        name="description"
-        content="Complete config.sios reference for Linux boot entries, EFI chainloading, root UUIDs, storage selectors and automatic boot."
-    >
+    <meta name="description" content="Configure SIOS Bootloader using config.sios. Define Linux kernels, EFI applications, storage selectors, root UUIDs and automatic boot timers.">
 
     <meta name="theme-color" content="#080810">
 
-    <link
-        rel="canonical"
-        href="https://n3rz4s.github.io/sios-bootloader/docs/configuration.html"
-    >
-
+    <link rel="canonical" href="https://n3rz4s.github.io/sios-bootloader/docs/configuration.html">
     <link rel="icon" href="../assets/favicon.png" sizes="96x96">
 
-    <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-    >
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 
     <link rel="stylesheet" href="../assets/css/main.css">
     <link rel="stylesheet" href="../assets/css/pages/documentation.css">
@@ -53,22 +39,17 @@
             </ul>
 
             <div class="navigation-actions">
-                <a
-                    class="button button-outline button-small navigation-github"
-                    href="https://github.com/n3rz4s/sios-bootloader"
-                    aria-label="GitHub repository"
-                >
+                <a class="button button-outline button-small navigation-github"
+                   href="https://github.com/n3rz4s/sios-bootloader">
                     <span class="icon icon-github"></span>
                     <span class="navigation-github-text">GitHub</span>
                 </a>
 
-                <button
-                    class="button button-outline button-icon navigation-toggle"
-                    type="button"
-                    aria-label="Open navigation"
-                    aria-expanded="false"
-                    aria-controls="navigation-links"
-                >
+                <button class="button button-outline button-icon navigation-toggle"
+                        type="button"
+                        aria-label="Open navigation"
+                        aria-expanded="false"
+                        aria-controls="navigation-links">
                     <span class="icon icon-menu"></span>
                     <span class="icon icon-close"></span>
                 </button>
@@ -79,16 +60,16 @@
     <main>
         <header class="docs-header">
             <div class="container">
-                <span class="eyebrow">Documentation / Configuration</span>
+                <span class="eyebrow">SIOS / Documentation</span>
 
-                <h1>Boot configuration</h1>
+                <h1>Configuration</h1>
 
                 <p class="lead">
-                    Define boot entries, select storage volumes
-                    and control the startup behavior of SIOS Bootloader.
+                    Define operating systems, kernel arguments,
+                    storage selectors and automatic boot behavior.
                 </p>
 
-                <span class="docs-version">Version 2.0.0</span>
+                <span class="docs-version">Version 2.1.0</span>
             </div>
         </header>
 
@@ -118,14 +99,15 @@
                     </a>
                 </nav>
 
-                <nav class="docs-sidebar-group docs-sidebar-toc" aria-label="On this page">
+                <nav class="docs-sidebar-group docs-sidebar-toc"
+                     aria-label="On this page">
                     <span class="docs-sidebar-title">On this page</span>
 
                     <a class="docs-sidebar-link" href="#overview">Overview</a>
                     <a class="docs-sidebar-link" href="#example">Example</a>
-                    <a class="docs-sidebar-link" href="#entries">Entry fields</a>
+                    <a class="docs-sidebar-link" href="#entries">Boot entries</a>
                     <a class="docs-sidebar-link" href="#targets">Boot targets</a>
-                    <a class="docs-sidebar-link" href="#volumes">Storage selectors</a>
+                    <a class="docs-sidebar-link" href="#volumes">Storage volumes</a>
                     <a class="docs-sidebar-link" href="#root">Root UUID</a>
                     <a class="docs-sidebar-link" href="#timeout">Automatic boot</a>
                     <a class="docs-sidebar-link" href="#limits">Limits</a>
@@ -134,16 +116,12 @@
 
             <article class="docs-content">
                 <section id="overview">
-                    <h2>Overview</h2>
+                    <h2>Configuration overview</h2>
 
                     <p>
-                        SIOS Bootloader uses a declarative configuration
-                        file named <code>config.sios</code>.
-                    </p>
-
-                    <p>
-                        The configuration is loaded from the volume
-                        containing the bootloader executable.
+                        SIOS Bootloader reads its configuration from
+                        an external declarative configuration file
+                        stored on the same volume as the EFI executable.
                     </p>
 
                     <div class="code-block">
@@ -151,18 +129,32 @@
                     </div>
 
                     <p>
-                        The configuration contains a single
-                        <code>boot</code> block with one or more
-                        <code>entry</code> blocks.
+                        When the EFI system partition is mounted at
+                        <code>/boot</code>, the corresponding Linux
+                        filesystem path is:
                     </p>
+
+                    <div class="code-block">
+                        <pre><code>/boot/EFI/SIOS/cfg/config.sios</code></pre>
+                    </div>
+
+                    <div class="notice notice-success">
+                        <strong class="notice-title">Version 2.1.0 compatibility</strong>
+
+                        <p>
+                            Existing version 2.0.0 boot configurations
+                            remain compatible. The EFI handoff fix
+                            requires no additional configuration fields.
+                        </p>
+                    </div>
                 </section>
 
                 <section id="example">
-                    <h2>Example configuration</h2>
+                    <h2>Complete configuration example</h2>
 
                     <p>
-                        This example defines a native Linux entry
-                        and a Windows Boot Manager entry.
+                        This configuration defines a native Linux
+                        entry and a Windows Boot Manager entry.
                     </p>
 
                     <div class="code-block">
@@ -204,7 +196,7 @@
     <span class="syntax-keyword">entry</span> {
         <span class="syntax-property">id</span>: <span class="syntax-number">2</span>
         <span class="syntax-property">type</span>: efi
-        <span class="syntax-property">text</span>: <span class="syntax-string">"Windows"</span>
+        <span class="syntax-property">text</span>: <span class="syntax-string">"Windows Boot Manager"</span>
         <span class="syntax-property">button</span>: <span class="syntax-string">"windows"</span>
 
         <span class="syntax-property">volume</span>: <span class="syntax-string">"auto"</span>
@@ -215,179 +207,156 @@
                     </div>
 
                     <div class="notice notice-warning">
-                        <strong class="notice-title">Example values</strong>
+                        <strong class="notice-title">Replace example values</strong>
 
                         <p>
-                            Replace the example UUID, kernel paths and
-                            boot arguments before using this configuration.
+                            Replace the example root UUID, kernel paths,
+                            initrd paths and kernel arguments with those
+                            required by your installation.
                         </p>
                     </div>
                 </section>
 
                 <section id="entries">
-                    <h2>Entry fields</h2>
+                    <h2>Boot entries</h2>
 
-                    <div class="config-reference">
-                        <div class="config-field">
-                            <div class="config-field-header">
-                                <code>id</code>
-                                <span class="config-field-type">integer</span>
-                                <span class="config-required">Required</span>
-                            </div>
-
-                            <p>
-                                Unique numeric identifier of the entry.
-                                Used by the default selection mechanism.
-                            </p>
-                        </div>
-
-                        <div class="config-field">
-                            <div class="config-field-header">
-                                <code>type</code>
-                                <span class="config-field-type">identifier</span>
-                                <span class="config-required">Required</span>
-                            </div>
-
-                            <p>
-                                Selects the boot backend.
-                                Supported values are linux, stub and efi.
-                            </p>
-                        </div>
-
-                        <div class="config-field">
-                            <div class="config-field-header">
-                                <code>text</code>
-                                <span class="config-field-type">string</span>
-                                <span class="config-required">Required</span>
-                            </div>
-
-                            <p>
-                                Human-readable entry label displayed
-                                in the graphical boot menu.
-                            </p>
-                        </div>
-
-                        <div class="config-field">
-                            <div class="config-field-header">
-                                <code>button</code>
-                                <span class="config-field-type">string</span>
-                                <span class="config-required">Required</span>
-                            </div>
-
-                            <p>
-                                Unique UI binding identifier. Accepts
-                                ASCII letters, digits, underscores
-                                and hyphens.
-                            </p>
-                        </div>
-
-                        <div class="config-field">
-                            <div class="config-field-header">
-                                <code>volume</code>
-                                <span class="config-field-type">string</span>
-                            </div>
-
-                            <p>
-                                Selects the volume containing the
-                                boot files. Defaults to self.
-                            </p>
-                        </div>
-
-                        <div class="config-field">
-                            <div class="config-field-header">
-                                <code>args</code>
-                                <span class="config-field-type">string</span>
-                            </div>
-
-                            <p>
-                                Additional kernel command-line arguments
-                                or EFI load options.
-                            </p>
-                        </div>
-                    </div>
-                </section>
-
-                <section id="targets">
-                    <h2>Boot targets</h2>
+                    <p>
+                        Each entry defines an independent boot target
+                        and its graphical interface binding.
+                    </p>
 
                     <div class="table-container">
                         <table class="docs-table">
                             <thead>
                                 <tr>
+                                    <th>Property</th>
                                     <th>Type</th>
-                                    <th>Required path</th>
-                                    <th>Boot method</th>
+                                    <th>Description</th>
                                 </tr>
                             </thead>
 
                             <tbody>
                                 <tr>
-                                    <td><code>linux</code></td>
+                                    <td><code>id</code></td>
+                                    <td>Integer</td>
+                                    <td>Unique boot entry identifier.</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>type</code></td>
+                                    <td>Identifier</td>
+                                    <td>Boot execution backend.</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>text</code></td>
+                                    <td>String</td>
+                                    <td>Visible boot entry label.</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>button</code></td>
+                                    <td>String</td>
+                                    <td>Unique interface binding identifier.</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>volume</code></td>
+                                    <td>String</td>
+                                    <td>Storage volume selector.</td>
+                                </tr>
+
+                                <tr>
                                     <td><code>kernel</code></td>
-                                    <td>Native Linux handoff</td>
+                                    <td>Path</td>
+                                    <td>Native Linux kernel image.</td>
                                 </tr>
 
                                 <tr>
-                                    <td><code>stub</code></td>
-                                    <td><code>image</code></td>
-                                    <td>Linux EFI stub</td>
+                                    <td><code>initrd</code></td>
+                                    <td>Path</td>
+                                    <td>Initial RAM disk image.</td>
                                 </tr>
 
                                 <tr>
-                                    <td><code>efi</code></td>
                                     <td><code>image</code></td>
-                                    <td>EFI chainloading</td>
+                                    <td>Path</td>
+                                    <td>EFI executable image.</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>root-uuid</code></td>
+                                    <td>String</td>
+                                    <td>Linux root filesystem UUID.</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>args</code></td>
+                                    <td>String</td>
+                                    <td>Additional command-line arguments.</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
 
+                    <h3>Default entry</h3>
+
+                    <div class="code-block">
+                        <pre><code>default: 1</code></pre>
+                    </div>
+
+                    <p>
+                        The default value identifies the entry selected
+                        for automatic boot.
+                    </p>
+                </section>
+
+                <section id="targets">
+                    <h2>Boot targets</h2>
+
                     <h3>Native Linux</h3>
 
                     <p>
-                        The native backend loads a Linux bzImage
-                        and prepares the Linux boot protocol environment.
-                        Multiple initrd images are processed in their
-                        declared order.
+                        The native Linux backend prepares the Linux
+                        boot protocol and transfers execution directly
+                        to the kernel.
                     </p>
 
                     <div class="code-block">
-                        <div class="code-header">
-                            <span class="code-filename">Native Linux entry</span>
-
-                            <button class="code-copy" type="button" hidden>
-                                <span class="icon icon-copy icon-small"></span>
-                                <span class="icon icon-check icon-small"></span>
-                                <span class="code-copy-label" aria-live="polite">Copy</span>
-                            </button>
-                        </div>
-
                         <pre><code>entry {
     id: 1
     type: linux
-    text: "CachyOS"
-    button: "cachyos"
+    text: "Arch Linux"
+    button: "arch-linux"
 
     volume: "self"
 
-    kernel: "/vmlinuz-linux-cachyos"
-
-    initrd: "/amd-ucode.img"
-    initrd: "/initramfs-linux-cachyos.img"
+    kernel: "/vmlinuz-linux"
+    initrd: "/initramfs-linux.img"
 
     root-uuid: "01234567-89ab-4cde-8123-456789abcdef"
-
     args: "rw loglevel=3 quiet"
 }</code></pre>
                     </div>
 
+                    <h3>Multiple initrd images</h3>
+
                     <p>
-                        Include a separate microcode image only when
-                        required by your system. Place it before
-                        the main initramfs.
+                        Multiple initrd declarations are processed
+                        in configuration order.
                     </p>
 
+                    <div class="code-block">
+                        <pre><code>initrd: "/amd-ucode.img"
+initrd: "/initramfs-linux.img"</code></pre>
+                    </div>
+
                     <h3>Linux EFI stub</h3>
+
+                    <p>
+                        The stub backend launches a compatible
+                        EFI executable through firmware image services.
+                    </p>
 
                     <div class="code-block">
                         <pre><code>entry {
@@ -398,21 +367,14 @@
 
     volume: "self"
 
-    image: "/EFI/Linux/linux.efi"
+    image: "/vmlinuz-linux"
 
-    args: "quiet"
+    root-uuid: "01234567-89ab-4cde-8123-456789abcdef"
+    args: "rw initrd=\initramfs-linux.img"
 }</code></pre>
                     </div>
 
-                    <p>
-                        The stub backend accepts an EFI-compatible
-                        Linux image, optional root UUID and load options.
-                        Separate initrd fields are unavailable for this target.
-                        Supply a suitable self-contained image or the
-                        required stub-specific options.
-                    </p>
-
-                    <h3>EFI chainloading</h3>
+                    <h3>EFI application</h3>
 
                     <div class="code-block">
                         <pre><code>entry {
@@ -426,52 +388,54 @@
     image: "/EFI/Microsoft/Boot/bootmgfw.efi"
 }</code></pre>
                     </div>
-
-                    <p>
-                        EFI entries accept an image path and optional
-                        load options. Linux-specific fields such as
-                        root-uuid, kernel and initrd are rejected.
-                    </p>
                 </section>
 
                 <section id="volumes">
-                    <h2>Storage selectors</h2>
+                    <h2>Storage volumes</h2>
 
                     <p>
-                        A storage selector identifies the filesystem
-                        containing the kernel or EFI executable.
+                        Volume selectors determine where SIOS searches
+                        for the configured kernel or EFI executable.
                     </p>
 
                     <div class="config-selector">
-                        <h3><code>volume: "self"</code></h3>
+                        <h3>Self volume</h3>
+
+                        <div class="code-block">
+                            <pre><code>volume: "self"</code></pre>
+                        </div>
 
                         <p>
-                            Uses the same volume from which SIOS
-                            Bootloader was started. This is the default.
+                            Selects the filesystem containing the
+                            running SIOS executable.
                         </p>
                     </div>
 
                     <div class="config-selector">
-                        <h3><code>volume: "auto"</code></h3>
+                        <h3>Automatic selection</h3>
+
+                        <div class="code-block">
+                            <pre><code>volume: "auto"</code></pre>
+                        </div>
 
                         <p>
-                            Searches available firmware-readable volumes
-                            for the requested boot file. The lookup must
+                            Searches accessible volumes for the
+                            requested image. The selected path must
                             resolve to a unique volume.
                         </p>
                     </div>
 
                     <div class="config-selector">
-                        <h3><code>volume: "PARTUUID=…"</code></h3>
+                        <h3>GPT partition UUID</h3>
+
+                        <div class="code-block">
+                            <pre><code>volume: "PARTUUID=00112233-4455-6677-8899-aabbccddeeff"</code></pre>
+                        </div>
 
                         <p>
                             Selects a GPT partition using its unique
                             partition identifier.
                         </p>
-                    </div>
-
-                    <div class="code-block">
-                        <pre><code>volume: "PARTUUID=00112233-4455-6677-8899-aabbccddeeff"</code></pre>
                     </div>
 
                     <p>
@@ -522,11 +486,14 @@
                         </div>
 
                         <pre><code>findmnt -no UUID /
+
 lsblk -o NAME,FSTYPE,MOUNTPOINTS,UUID,PARTUUID</code></pre>
                     </div>
 
                     <div class="notice notice-warning">
-                        <strong class="notice-title">Conflicting root arguments</strong>
+                        <strong class="notice-title">
+                            Conflicting root arguments
+                        </strong>
 
                         <p>
                             Do not specify root-uuid together with an
@@ -536,10 +503,10 @@ lsblk -o NAME,FSTYPE,MOUNTPOINTS,UUID,PARTUUID</code></pre>
                     </div>
 
                     <p>
-                        Encrypted filesystems, logical volumes and Btrfs
-                        subvolumes may require additional kernel arguments.
-                        Preserve the parameters required by your existing
-                        Linux installation.
+                        Encrypted filesystems, logical volumes and
+                        Btrfs subvolumes may require additional kernel
+                        arguments. Preserve the parameters required
+                        by your existing Linux installation.
                     </p>
                 </section>
 
@@ -615,9 +582,10 @@ timeout {
                     </p>
 
                     <p>
-                        A nonzero timeout requires a valid default entry.
-                        Specify the duration only once. Timeout panel IDs
-                        must be distinct from boot button identifiers.
+                        A nonzero timeout requires a valid default
+                        entry. Specify the duration only once.
+                        Timeout panel identifiers must be distinct
+                        from boot button identifiers.
                     </p>
 
                     <h3>Disable automatic boot</h3>
@@ -631,7 +599,7 @@ timeout {
                     <h2>Configuration limits</h2>
 
                     <div class="table-container">
-                        <table class="docs-table config-limits">
+                        <table class="docs-table">
                             <thead>
                                 <tr>
                                     <th>Resource</th>
@@ -657,12 +625,13 @@ timeout {
 
                 <nav class="docs-pagination" aria-label="Documentation pages">
                     <a class="docs-pagination-link" href="installation.html">
-                        <small>Previous</small>
+                        <span>Previous</span>
                         ← Installation
                     </a>
 
-                    <a class="docs-pagination-link docs-pagination-next" href="architecture.html">
-                        <small>Next</small>
+                    <a class="docs-pagination-link docs-pagination-next"
+                       href="architecture.html">
+                        <span>Next</span>
                         Architecture →
                     </a>
                 </nav>
@@ -677,9 +646,9 @@ timeout {
             </p>
 
             <div class="footer-links">
+                <a class="footer-link" href="../index.html">Overview</a>
                 <a class="footer-link" href="index.html">Documentation</a>
                 <a class="footer-link" href="../releases.html">Releases</a>
-                <a class="footer-link" href="https://github.com/n3rz4s/sios-bootloader">GitHub</a>
             </div>
         </div>
     </footer>

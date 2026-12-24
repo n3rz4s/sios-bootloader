@@ -2,32 +2,18 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
+    <title>Architecture — SIOS Bootloader v2.1.0</title>
 
-    <title>Architecture — SIOS Bootloader</title>
-
-    <meta
-        name="description"
-        content="Explore the SIOS Bootloader architecture, UEFI runtime, physical memory management, Linux boot protocol and native kernel handoff."
-    >
+    <meta name="description" content="Explore the SIOS Bootloader architecture, physical memory manager, EFI System Table handoff, transition page mappings and native Linux kernel execution.">
 
     <meta name="theme-color" content="#080810">
 
-    <link
-        rel="canonical"
-        href="https://n3rz4s.github.io/sios-bootloader/docs/architecture.html"
-    >
-
+    <link rel="canonical" href="https://n3rz4s.github.io/sios-bootloader/docs/architecture.html">
     <link rel="icon" href="../assets/favicon.png" sizes="96x96">
 
-    <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-    >
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 
     <link rel="stylesheet" href="../assets/css/main.css">
     <link rel="stylesheet" href="../assets/css/pages/documentation.css">
@@ -52,22 +38,17 @@
             </ul>
 
             <div class="navigation-actions">
-                <a
-                    class="button button-outline button-small navigation-github"
-                    href="https://github.com/n3rz4s/sios-bootloader"
-                    aria-label="GitHub repository"
-                >
+                <a class="button button-outline button-small navigation-github"
+                   href="https://github.com/n3rz4s/sios-bootloader">
                     <span class="icon icon-github"></span>
                     <span class="navigation-github-text">GitHub</span>
                 </a>
 
-                <button
-                    class="button button-outline button-icon navigation-toggle"
-                    type="button"
-                    aria-label="Open navigation"
-                    aria-expanded="false"
-                    aria-controls="navigation-links"
-                >
+                <button class="button button-outline button-icon navigation-toggle"
+                        type="button"
+                        aria-label="Open navigation"
+                        aria-expanded="false"
+                        aria-controls="navigation-links">
                     <span class="icon icon-menu"></span>
                     <span class="icon icon-close"></span>
                 </button>
@@ -78,16 +59,16 @@
     <main>
         <header class="docs-header">
             <div class="container">
-                <span class="eyebrow">Documentation / Architecture</span>
+                <span class="eyebrow">SIOS / Documentation</span>
 
-                <h1>Inside SIOS.</h1>
+                <h1>Architecture</h1>
 
                 <p class="lead">
-                    Follow the execution path from UEFI firmware
-                    initialization to the first Linux kernel instructions.
+                    From UEFI firmware initialization to
+                    the first Linux kernel instructions.
                 </p>
 
-                <span class="docs-version">Version 2.0.0</span>
+                <span class="docs-version">Version 2.1.0</span>
             </div>
         </header>
 
@@ -117,7 +98,8 @@
                     </a>
                 </nav>
 
-                <nav class="docs-sidebar-group docs-sidebar-toc" aria-label="On this page">
+                <nav class="docs-sidebar-group docs-sidebar-toc"
+                     aria-label="On this page">
                     <span class="docs-sidebar-title">On this page</span>
 
                     <a class="docs-sidebar-link" href="#overview">Overview</a>
@@ -126,6 +108,7 @@
                     <a class="docs-sidebar-link" href="#memory">Memory management</a>
                     <a class="docs-sidebar-link" href="#compatibility">Compatibility</a>
                     <a class="docs-sidebar-link" href="#handoff">Kernel handoff</a>
+                    <a class="docs-sidebar-link" href="#efi-fix">EFI handoff fix</a>
                     <a class="docs-sidebar-link" href="#modules">Source modules</a>
                 </nav>
             </aside>
@@ -135,208 +118,139 @@
                     <h2>Architecture overview</h2>
 
                     <p>
-                        SIOS Bootloader is structured around independent
+                        SIOS Bootloader consists of independent
                         subsystems responsible for firmware interaction,
-                        storage, boot configuration, graphical rendering,
-                        memory management and architecture-specific
-                        execution.
+                        configuration parsing, storage discovery,
+                        graphical rendering, memory management and
+                        operating system execution.
                     </p>
 
                     <p>
-                        The UEFI executable operates in a Rust
-                        <code>no_std</code> environment and uses
-                        architecture-specific assembly routines for
-                        low-level CPU operations.
+                        The EFI executable operates in a Rust
+                        <code>no_std</code> environment with dedicated
+                        architecture-specific assembly routines.
                     </p>
                 </section>
 
                 <section id="pipeline">
                     <h2>Native Linux boot pipeline</h2>
 
-                    <p>
-                        The following sequence describes the native
-                        x86_64 Linux boot path.
-                    </p>
-
                     <div class="pipeline">
                         <div class="pipeline-stage">
                             <span class="pipeline-number">01</span>
-
                             <div class="pipeline-body">
                                 <h3>UEFI initialization</h3>
-
-                                <p>
-                                    Firmware loads the EFI executable.
-                                    SIOS initializes its runtime and
-                                    obtains the required firmware services.
-                                </p>
+                                <p>Initialize firmware interfaces and runtime infrastructure.</p>
                             </div>
                         </div>
 
                         <div class="pipeline-stage">
                             <span class="pipeline-number">02</span>
-
                             <div class="pipeline-body">
-                                <h3>Storage discovery</h3>
-
-                                <p>
-                                    Discover firmware-accessible filesystems
-                                    and identify the volume containing
-                                    the bootloader.
-                                </p>
+                                <h3>Configuration loading</h3>
+                                <p>Read and validate the external config.sios file.</p>
                             </div>
                         </div>
 
                         <div class="pipeline-stage">
                             <span class="pipeline-number">03</span>
-
                             <div class="pipeline-body">
-                                <h3>Configuration parsing</h3>
-
-                                <p>
-                                    Read config.sios and validate entries,
-                                    identifiers, boot targets, storage
-                                    selectors and countdown settings.
-                                </p>
+                                <h3>Boot manager</h3>
+                                <p>Display entries and process keyboard or automatic boot selection.</p>
                             </div>
                         </div>
 
                         <div class="pipeline-stage">
                             <span class="pipeline-number">04</span>
-
                             <div class="pipeline-body">
-                                <h3>Graphical boot manager</h3>
-
-                                <p>
-                                    Render the graphical menu and handle
-                                    keyboard input and automatic boot events.
-                                </p>
+                                <h3>Storage resolution</h3>
+                                <p>Resolve the selected volume and operating system image paths.</p>
                             </div>
                         </div>
 
                         <div class="pipeline-stage">
                             <span class="pipeline-number">05</span>
-
                             <div class="pipeline-body">
-                                <h3>Boot target resolution</h3>
-
-                                <p>
-                                    Resolve the selected entry and locate
-                                    the kernel and initrd images on the
-                                    requested storage volume.
-                                </p>
+                                <h3>Kernel validation</h3>
+                                <p>Parse the Linux setup header and evaluate boot protocol capabilities.</p>
                             </div>
                         </div>
 
                         <div class="pipeline-stage">
                             <span class="pipeline-number">06</span>
-
                             <div class="pipeline-body">
-                                <h3>Linux image validation</h3>
-
-                                <p>
-                                    Parse the bzImage setup header and
-                                    evaluate protocol compatibility and
-                                    required kernel capabilities.
-                                </p>
+                                <h3>Physical memory discovery</h3>
+                                <p>Capture UEFI memory descriptors and initialize physical allocation.</p>
                             </div>
                         </div>
 
                         <div class="pipeline-stage">
                             <span class="pipeline-number">07</span>
-
                             <div class="pipeline-body">
-                                <h3>Physical memory preparation</h3>
-
-                                <p>
-                                    Prepare physical memory ranges and
-                                    determine valid placement addresses
-                                    for boot resources.
-                                </p>
+                                <h3>Kernel placement</h3>
+                                <p>Allocate aligned memory and copy the protected-mode kernel image.</p>
                             </div>
                         </div>
 
                         <div class="pipeline-stage">
                             <span class="pipeline-number">08</span>
-
                             <div class="pipeline-body">
-                                <h3>Kernel and initrd placement</h3>
-
-                                <p>
-                                    Place the kernel, initial RAM disk
-                                    images and command line in suitable
-                                    physical memory regions.
-                                </p>
+                                <h3>Initrd placement</h3>
+                                <p>Reserve memory and prepare initial RAM disk images.</p>
                             </div>
                         </div>
 
                         <div class="pipeline-stage">
                             <span class="pipeline-number">09</span>
-
                             <div class="pipeline-body">
                                 <h3>Boot parameters</h3>
-
-                                <p>
-                                    Prepare the Linux boot_params structure
-                                    and populate the information required
-                                    by the kernel entry protocol.
-                                </p>
+                                <p>Prepare boot_params, the kernel command line and ACPI information.</p>
                             </div>
                         </div>
 
                         <div class="pipeline-stage">
                             <span class="pipeline-number">10</span>
-
                             <div class="pipeline-body">
                                 <h3>Page table construction</h3>
-
                                 <p>
-                                    Construct the required x86_64 page
-                                    tables and validate memory mappings
-                                    needed during the transition.
+                                    Construct transition page tables and
+                                    identity-map the kernel, boot buffers,
+                                    trampoline and required EFI tables.
                                 </p>
                             </div>
                         </div>
 
                         <div class="pipeline-stage">
                             <span class="pipeline-number">11</span>
-
                             <div class="pipeline-body">
                                 <h3>ExitBootServices</h3>
-
                                 <p>
-                                    Complete firmware-dependent operations,
-                                    obtain the final firmware memory map
-                                    and terminate UEFI boot services.
+                                    Capture the final firmware memory map
+                                    and terminate UEFI Boot Services.
                                 </p>
                             </div>
                         </div>
 
                         <div class="pipeline-stage">
                             <span class="pipeline-number">12</span>
-
                             <div class="pipeline-body">
-                                <h3>Final E820 memory map</h3>
-
+                                <h3>EFI and E820 memory maps</h3>
                                 <p>
-                                    Translate the final UEFI memory
-                                    descriptors into the Linux E820
-                                    representation and finalize the
-                                    boot environment.
+                                    Preserve the final EFI memory map,
+                                    populate boot_params.efi_info and
+                                    derive the E820 entries.
                                 </p>
                             </div>
                         </div>
 
                         <div class="pipeline-stage pipeline-final">
                             <span class="pipeline-number">13</span>
-
                             <div class="pipeline-body">
                                 <h3>Native Linux handoff</h3>
-
                                 <p>
-                                    Transition the CPU into the required
-                                    execution state and transfer control
-                                    to the Linux 64-bit entry point.
+                                    Establish the required processor state
+                                    and transfer execution to the Linux
+                                    64-bit entry point.
                                 </p>
                             </div>
                         </div>
@@ -348,29 +262,26 @@
 
                     <div class="architecture-module">
                         <h3>Native Linux</h3>
-
                         <p>
-                            SIOS prepares the Linux boot protocol
-                            environment and transfers execution directly
-                            to the kernel.
+                            SIOS prepares the Linux boot protocol structures,
+                            manages physical memory and transfers execution
+                            directly to the native kernel entry point.
                         </p>
                     </div>
 
                     <div class="architecture-module">
-                        <h3>Linux EFI Stub</h3>
-
+                        <h3>Linux EFI stub</h3>
                         <p>
-                            Firmware image services execute an EFI-capable
-                            Linux kernel and pass the configured load options.
+                            A compatible Linux EFI executable can be
+                            launched through UEFI image services.
                         </p>
                     </div>
 
                     <div class="architecture-module">
-                        <h3>EFI Chainloading</h3>
-
+                        <h3>EFI chainloading</h3>
                         <p>
-                            SIOS starts another EFI application through
-                            firmware image loading services.
+                            EFI applications and external boot managers
+                            are loaded through firmware image services.
                         </p>
                     </div>
                 </section>
@@ -378,36 +289,62 @@
                 <section id="memory">
                     <h2>Memory management</h2>
 
+                    <h3>Physical memory</h3>
+
                     <p>
-                        The physical memory subsystem uses firmware
-                        memory descriptors to determine suitable
-                        allocation ranges.
+                        The physical memory allocator processes UEFI
+                        descriptors and selects suitable regions for
+                        kernel placement, initrd images, boot parameters,
+                        command lines and transition stacks.
                     </p>
 
-                    <ul>
-                        <li>Physical page allocation.</li>
-                        <li>Reserved range tracking.</li>
-                        <li>Kernel alignment and placement constraints.</li>
-                        <li>Initrd placement constraints.</li>
-                        <li>UEFI memory map conversion to E820.</li>
-                        <li>Extended E820 entry handling.</li>
-                        <li>PML4 and PML5 page table construction.</li>
-                    </ul>
+                    <h3>Paging</h3>
 
                     <p>
-                        The native handoff path validates the prepared
-                        resources and mappings before transferring
-                        execution to Linux.
+                        SIOS supports four-level and five-level paging
+                        infrastructure. The selected transition mode
+                        depends on the active processor configuration
+                        and kernel capabilities.
+                    </p>
+
+                    <h3>Identity mappings</h3>
+
+                    <ul>
+                        <li>Legacy low-memory region.</li>
+                        <li>Linux kernel allocation.</li>
+                        <li>Initial RAM disk.</li>
+                        <li>Linux boot parameters.</li>
+                        <li>Kernel command line.</li>
+                        <li>Transition stack.</li>
+                        <li>Extended E820 entries.</li>
+                        <li>ACPI RSDP, when available.</li>
+                        <li>Linux assembly trampoline.</li>
+                        <li>EFI System Table.</li>
+                        <li>EFI Configuration Table array.</li>
+                    </ul>
+
+                    <h3>E820 conversion</h3>
+
+                    <p>
+                        SIOS converts firmware memory descriptors into
+                        the Linux E820 representation and merges
+                        compatible adjacent regions.
+                    </p>
+
+                    <p>
+                        Additional entries are supplied through
+                        <code>SETUP_E820_EXT</code> when the inline
+                        table exceeds its capacity.
                     </p>
                 </section>
 
                 <section id="compatibility">
-                    <h2>Linux protocol compatibility</h2>
+                    <h2>Linux boot protocol compatibility</h2>
 
                     <p>
-                        SIOS evaluates the Linux boot protocol version
-                        together with the capabilities exposed by the
-                        kernel setup header.
+                        The minimum supported native Linux boot protocol
+                        version is 2.12. SIOS evaluates the actual image
+                        capabilities before kernel placement.
                     </p>
 
                     <div class="table-container">
@@ -420,59 +357,23 @@
                             </thead>
 
                             <tbody>
-                                <tr>
-                                    <td>Below 2.12</td>
-                                    <td>Outside the native backend's supported range.</td>
-                                </tr>
-
-                                <tr>
-                                    <td>2.12–2.13</td>
-                                    <td>Known protocol handling.</td>
-                                </tr>
-
-                                <tr>
-                                    <td>2.14</td>
-                                    <td>Interpreted using 2.13 semantics.</td>
-                                </tr>
-
-                                <tr>
-                                    <td>2.15</td>
-                                    <td>Known protocol handling.</td>
-                                </tr>
-
-                                <tr>
-                                    <td>Above 2.15</td>
-                                    <td>Extended protocol capability evaluation.</td>
-                                </tr>
+                                <tr><td>Below 2.12</td><td>Unsupported</td></tr>
+                                <tr><td>2.12</td><td>Supported</td></tr>
+                                <tr><td>2.13</td><td>Supported</td></tr>
+                                <tr><td>2.14</td><td>Interpreted using 2.13 semantics</td></tr>
+                                <tr><td>2.15</td><td>Supported</td></tr>
+                                <tr><td>Above 2.15</td><td>Capability evaluation</td></tr>
                             </tbody>
                         </table>
                     </div>
 
-                    <h3>Backward compatibility</h3>
-
-                    <p>
-                        Older supported kernels can be loaded when they
-                        provide the capabilities required by the selected
-                        native boot path.
-                    </p>
-
-                    <h3>Forward compatibility</h3>
-
-                    <p>
-                        A higher protocol version alone does not cause
-                        an automatic rejection. SIOS evaluates the known
-                        fields and constraints it understands.
-                    </p>
-
                     <div class="notice">
-                        <strong class="notice-title">Compatibility boundaries</strong>
+                        <strong class="notice-title">Forward compatibility</strong>
 
                         <p>
-                            Future protocol revisions may introduce
-                            mandatory requirements that an existing
-                            loader cannot satisfy. Successful booting
-                            remains dependent on the actual kernel
-                            requirements.
+                            Newer protocol versions are evaluated through
+                            known compatible fields. Successful execution
+                            depends on the required kernel capabilities.
                         </p>
                     </div>
                 </section>
@@ -481,27 +382,173 @@
                     <h2>Native kernel handoff</h2>
 
                     <p>
-                        The final transition is implemented through
-                        architecture-specific assembly routines.
-                        These routines establish the required CPU state
-                        and transfer execution to Linux.
+                        SIOS loads the transition page tables into
+                        <code>CR3</code>, places the physical address
+                        of <code>boot_params</code> in <code>RSI</code>
+                        and jumps to the 64-bit Linux entry point.
                     </p>
+
+                    <h3>EFI boot information</h3>
+
+                    <p>
+                        The EFI Information Structure is located
+                        at offset <code>0x1C0</code> within the
+                        Linux boot parameters.
+                    </p>
+
+                    <div class="table-container">
+                        <table class="docs-table">
+                            <thead>
+                                <tr>
+                                    <th>Offset</th>
+                                    <th>Field</th>
+                                    <th>Purpose</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                <tr>
+                                    <td><code>0x1C0</code></td>
+                                    <td><code>efi_loader_signature</code></td>
+                                    <td>EL64 signature</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>0x1C4</code></td>
+                                    <td><code>efi_systab</code></td>
+                                    <td>System Table address, low bits</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>0x1C8</code></td>
+                                    <td><code>efi_memdesc_size</code></td>
+                                    <td>Descriptor size</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>0x1CC</code></td>
+                                    <td><code>efi_memdesc_version</code></td>
+                                    <td>Descriptor version</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>0x1D0</code></td>
+                                    <td><code>efi_memmap</code></td>
+                                    <td>Memory map address, low bits</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>0x1D4</code></td>
+                                    <td><code>efi_memmap_size</code></td>
+                                    <td>Memory map size in bytes</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>0x1D8</code></td>
+                                    <td><code>efi_systab_hi</code></td>
+                                    <td>System Table address, high bits</td>
+                                </tr>
+
+                                <tr>
+                                    <td><code>0x1DC</code></td>
+                                    <td><code>efi_memmap_hi</code></td>
+                                    <td>Memory map address, high bits</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
 
                     <figure>
                         <a href="../assets/boot-test.png">
-                            <img
-                                src="../assets/boot-test.png"
-                                width="1280"
-                                height="836"
-                                loading="lazy"
-                                alt="Native handoff and Linux kernel initialization output"
-                            >
+                            <img src="../assets/boot-test.png"
+                                 loading="lazy"
+                                 alt="Native handoff and Linux kernel initialization">
                         </a>
 
                         <figcaption>
                             Native Linux handoff and early kernel initialization
                         </figcaption>
                     </figure>
+                </section>
+
+                <section id="efi-fix">
+                    <h2>Critical EFI handoff fix</h2>
+
+                    <div class="notice">
+                        <strong class="notice-title">Resolved in v2.1.0</strong>
+
+                        <p>
+                            Version 2.1.0 restores EFI boot information
+                            and corrects missing EFI transition mappings.
+                        </p>
+                    </div>
+
+                    <h3>Missing EFI information</h3>
+
+                    <p>
+                        Version 2.0.0 populated E820 entries but omitted
+                        the EFI Information Structure. Linux could boot
+                        without exposing EFI runtime variables.
+                    </p>
+
+                    <h3>Early kernel page fault</h3>
+
+                    <p>
+                        An intermediate development build populated
+                        the EFI information but left the referenced
+                        EFI tables outside the transition page mappings.
+                    </p>
+
+                    <p>
+                        The Linux decompressor can inspect the EFI
+                        configuration table during early AMD SEV
+                        detection before installing its own page tables.
+                    </p>
+
+                    <h3>Reproduced failure</h3>
+
+                    <p>
+                        The following values were captured in a
+                        controlled QEMU regression test with simulated
+                        AMD SEV capability checks.
+                    </p>
+
+                    <div class="code-block">
+                        <pre><code>EFI System Table = 0x7F9EC018
+Fault address    = 0x7F9EC088
+Transition CR3   = 0x7EA02000
+Field offset     = 0x70
+
+Page Fault (#PF)
+Double Fault (#DF)
+Triple Fault
+CPU Reset</code></pre>
+                    </div>
+
+                    <p>
+                        The fault address matched the location of the
+                        EFI Configuration Table pointer within the
+                        x86_64 EFI System Table.
+                    </p>
+
+                    <h3>Resolution</h3>
+
+                    <p>
+                        SIOS now creates identity mappings covering
+                        the complete EFI System Table and the EFI
+                        Configuration Table array.
+                    </p>
+
+                    <p>
+                        The bootloader also preserves the original
+                        final EFI memory map and passes its physical
+                        address, descriptor size and descriptor version
+                        through boot_params.efi_info.
+                    </p>
+
+                    <a class="link" href="../releases.html#efi-handoff">
+                        Read the complete release notes
+                    </a>
                 </section>
 
                 <section id="modules">
@@ -518,36 +565,36 @@
 
                             <tbody>
                                 <tr><td><code>src/runtime/</code></td><td>Runtime orchestration</td></tr>
-                                <tr><td><code>src/runtime/native/</code></td><td>Native boot preparation</td></tr>
+                                <tr><td><code>src/runtime/native/</code></td><td>Native Linux boot preparation</td></tr>
                                 <tr><td><code>src/boot/</code></td><td>Boot manager and targets</td></tr>
                                 <tr><td><code>src/boot/config/</code></td><td>Configuration parsing</td></tr>
                                 <tr><td><code>src/boot/x86_64/linux/</code></td><td>Linux boot protocol</td></tr>
                                 <tr><td><code>src/boot/x86_64/memory/</code></td><td>Physical memory and paging</td></tr>
+                                <tr><td><code>src/boot/x86_64/uefi/</code></td><td>UEFI memory infrastructure</td></tr>
+                                <tr><td><code>src/boot/x86_64/asm/</code></td><td>Architecture-specific assembly</td></tr>
                                 <tr><td><code>src/firmware/</code></td><td>Firmware interfaces</td></tr>
                                 <tr><td><code>src/graphics/</code></td><td>Framebuffer rendering</td></tr>
-                                <tr><td><code>src/ui/</code></td><td>UI tree and layout</td></tr>
                                 <tr><td><code>src/input/</code></td><td>Input processing</td></tr>
+                                <tr><td><code>src/ui/</code></td><td>Interface layout</td></tr>
                             </tbody>
                         </table>
                     </div>
 
-                    <a
-                        class="link"
-                        href="https://github.com/n3rz4s/sios-bootloader/tree/main/src"
-                    >
+                    <a class="link"
+                       href="https://github.com/n3rz4s/sios-bootloader/tree/main/src">
                         Explore source code
-                        <span class="icon icon-external-link"></span>
                     </a>
                 </section>
 
                 <nav class="docs-pagination" aria-label="Documentation pages">
                     <a class="docs-pagination-link" href="configuration.html">
-                        <small>Previous</small>
+                        <span>Previous</span>
                         ← Configuration
                     </a>
 
-                    <a class="docs-pagination-link docs-pagination-next" href="../releases.html">
-                        <small>Next</small>
+                    <a class="docs-pagination-link docs-pagination-next"
+                       href="../releases.html">
+                        <span>Next</span>
                         Releases →
                     </a>
                 </nav>
@@ -562,9 +609,9 @@
             </p>
 
             <div class="footer-links">
+                <a class="footer-link" href="../index.html">Overview</a>
                 <a class="footer-link" href="index.html">Documentation</a>
                 <a class="footer-link" href="../releases.html">Releases</a>
-                <a class="footer-link" href="https://github.com/n3rz4s/sios-bootloader">GitHub</a>
             </div>
         </div>
     </footer>

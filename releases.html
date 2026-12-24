@@ -2,32 +2,22 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
+    <title>SIOS Bootloader v2.1.0 — Critical EFI Handoff Fix</title>
 
-    <title>Releases — SIOS Bootloader</title>
-
-    <meta
-        name="description"
-        content="Download official SIOS Bootloader releases for x86_64 UEFI systems, configuration examples and source code."
-    >
-
+    <meta name="description" content="Download SIOS Bootloader v2.1.0. Critical EFI handoff fixes, restored EFI variable access and corrected x86_64 transition page tables.">
     <meta name="theme-color" content="#080810">
 
-    <link
-        rel="canonical"
-        href="https://n3rz4s.github.io/sios-bootloader/releases.html"
-    >
-
+    <link rel="canonical" href="https://n3rz4s.github.io/sios-bootloader/releases.html">
     <link rel="icon" href="assets/favicon.png" sizes="96x96">
 
-    <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-    >
+    <meta property="og:title" content="SIOS Bootloader v2.1.0 — Critical EFI Handoff Fix">
+    <meta property="og:description" content="Download the latest stable SIOS Bootloader release for x86_64 UEFI systems.">
+    <meta property="og:image" content="https://n3rz4s.github.io/sios-bootloader/assets/bootloader-logo.png">
+    <meta property="og:url" content="https://n3rz4s.github.io/sios-bootloader/releases.html">
+
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 
     <link rel="stylesheet" href="assets/css/main.css">
     <link rel="stylesheet" href="assets/css/pages/releases.css">
@@ -51,22 +41,17 @@
             </ul>
 
             <div class="navigation-actions">
-                <a
-                    class="button button-outline button-small navigation-github"
-                    href="https://github.com/n3rz4s/sios-bootloader"
-                    aria-label="GitHub repository"
-                >
+                <a class="button button-outline button-small navigation-github"
+                   href="https://github.com/n3rz4s/sios-bootloader">
                     <span class="icon icon-github"></span>
                     <span class="navigation-github-text">GitHub</span>
                 </a>
 
-                <button
-                    class="button button-outline button-icon navigation-toggle"
-                    type="button"
-                    aria-label="Open navigation"
-                    aria-expanded="false"
-                    aria-controls="navigation-links"
-                >
+                <button class="button button-outline button-icon navigation-toggle"
+                        type="button"
+                        aria-label="Open navigation"
+                        aria-expanded="false"
+                        aria-controls="navigation-links">
                     <span class="icon icon-menu"></span>
                     <span class="icon icon-close"></span>
                 </button>
@@ -82,8 +67,8 @@
                 <h1>Releases</h1>
 
                 <p class="lead">
-                    Download official SIOS Bootloader builds,
-                    explore release notes and access the source code.
+                    Download official builds, explore release notes
+                    and access the source code.
                 </p>
             </div>
         </header>
@@ -98,51 +83,44 @@
 
                     <h2>
                         SIOS Bootloader
-                        <span class="text-gradient">2.0.0</span>
+                        <span class="text-gradient">2.1.0</span>
                     </h2>
 
                     <p>
-                        Native Linux boot, declarative configuration,
-                        advanced storage selection and a graphical
-                        boot environment for x86_64 UEFI systems.
+                        Critical EFI handoff fixes, restored EFI
+                        variable access and corrected transition
+                        page mappings.
                     </p>
 
                     <div class="button-group">
-                        <a
-                            class="button button-primary"
-                            href="https://github.com/n3rz4s/sios-bootloader/releases/download/v2.0.0/BOOTX64.EFI"
-                        >
+                        <a class="button button-primary"
+                           href="https://github.com/n3rz4s/sios-bootloader/releases/download/v2.1.0/BOOTX64.EFI">
                             <span class="icon icon-download"></span>
                             Download EFI
                         </a>
 
-                        <a
-                            class="button button-secondary"
-                            href="docs/installation.html"
-                        >
+                        <a class="button button-secondary"
+                           href="docs/installation.html">
                             <span class="icon icon-book"></span>
                             Installation guide
                         </a>
                     </div>
                 </div>
 
-                <img
-                    class="release-logo"
-                    src="assets/bootloader-logo.png"
-                    width="1254"
-                    height="1254"
-                    alt=""
-                >
+                <img class="release-logo"
+                     src="assets/bootloader-logo.png"
+                     width="1254"
+                     height="1254"
+                     alt="SIOS Bootloader">
             </section>
 
             <section class="release-assets">
                 <h2>Release assets</h2>
 
                 <div class="release-files">
-                    <a
-                        class="release-file"
-                        href="https://github.com/n3rz4s/sios-bootloader/releases/download/v2.0.0/BOOTX64.EFI"
-                    >
+                    <a class="release-file"
+                       href="https://github.com/n3rz4s/sios-bootloader/releases/download/v2.1.0/BOOTX64.EFI">
+
                         <div class="release-file-info">
                             <span class="icon icon-cpu icon-medium"></span>
 
@@ -157,10 +135,9 @@
                         <span class="icon icon-download"></span>
                     </a>
 
-                    <a
-                        class="release-file"
-                        href="https://github.com/n3rz4s/sios-bootloader/releases/download/v2.0.0/config.sios"
-                    >
+                    <a class="release-file"
+                       href="https://github.com/n3rz4s/sios-bootloader/releases/download/v2.1.0/config.sios">
+
                         <div class="release-file-info">
                             <span class="icon icon-settings icon-medium"></span>
 
@@ -175,17 +152,16 @@
                         <span class="icon icon-download"></span>
                     </a>
 
-                    <a
-                        class="release-file"
-                        href="https://github.com/n3rz4s/sios-bootloader/releases/download/v2.0.0/SHA256SUMS"
-                    >
+                    <a class="release-file"
+                       href="https://github.com/n3rz4s/sios-bootloader/releases/download/v2.1.0/SHA256SUMS">
+
                         <div class="release-file-info">
                             <span class="icon icon-check icon-medium"></span>
 
                             <div>
                                 <span class="release-file-name">SHA256SUMS</span>
                                 <span class="release-file-description">
-                                    Release file integrity checks
+                                    SHA-256 integrity checksums
                                 </span>
                             </div>
                         </div>
@@ -193,17 +169,16 @@
                         <span class="icon icon-download"></span>
                     </a>
 
-                    <a
-                        class="release-file"
-                        href="https://github.com/n3rz4s/sios-bootloader/archive/refs/tags/v2.0.0.zip"
-                    >
+                    <a class="release-file"
+                       href="https://github.com/n3rz4s/sios-bootloader/archive/refs/tags/v2.1.0.zip">
+
                         <div class="release-file-info">
                             <span class="icon icon-terminal icon-medium"></span>
 
                             <div>
                                 <span class="release-file-name">Source code (.zip)</span>
                                 <span class="release-file-description">
-                                    Complete source tree for v2.0.0
+                                    Complete source tree for v2.1.0
                                 </span>
                             </div>
                         </div>
@@ -211,10 +186,9 @@
                         <span class="icon icon-download"></span>
                     </a>
 
-                    <a
-                        class="release-file"
-                        href="https://github.com/n3rz4s/sios-bootloader/archive/refs/tags/v2.0.0.tar.gz"
-                    >
+                    <a class="release-file"
+                       href="https://github.com/n3rz4s/sios-bootloader/archive/refs/tags/v2.1.0.tar.gz">
+
                         <div class="release-file-info">
                             <span class="icon icon-terminal icon-medium"></span>
 
@@ -231,65 +205,134 @@
                 </div>
             </section>
 
-            <section class="release-notes">
+            <section class="release-notes" id="efi-handoff">
                 <span class="eyebrow">Release notes</span>
 
-                <h2>What's new in 2.0.0</h2>
+                <h2>Critical EFI handoff fix in 2.1.0</h2>
+
+                <h3>What affected v2.0.0</h3>
 
                 <p>
-                    SIOS Bootloader 2.0.0 brings the native Linux
-                    boot infrastructure together with a configurable
-                    boot manager and a redesigned runtime architecture.
+                    The native Linux boot backend passed the E820
+                    memory map to Linux but left
+                    <code>boot_params.efi_info</code> empty.
                 </p>
 
-                <h3>Declarative boot configuration</h3>
+                <p>
+                    Linux could successfully start without exposing
+                    EFI variables. In this state, efibootmgr could
+                    not read firmware boot entries or manage BootOrder
+                    and BootNext.
+                </p>
+
+                <p>
+                    The existing boot entries remained stored in NVRAM.
+                </p>
+
+                <h3>Critical early boot failure</h3>
+
+                <p>
+                    During development of the EFI handoff fix,
+                    an additional defect was identified in the
+                    x86_64 transition page tables.
+                </p>
+
+                <p>
+                    An intermediate build supplied the EFI pointers
+                    but omitted the identity mappings required to
+                    access the EFI System Table and EFI Configuration
+                    Table during early Linux initialization.
+                </p>
+
+                <p>
+                    During AMD SEV detection, the Linux decompressor
+                    could access these structures while the bootloader
+                    page tables were still active.
+                </p>
+
+                <p>
+                    The reproduced failure caused a page fault,
+                    followed by a double fault and a triple fault,
+                    resetting the processor before Linux could
+                    display diagnostic information.
+                </p>
+
+                <h3>Potential symptoms</h3>
 
                 <ul>
-                    <li>External config.sios configuration file.</li>
-                    <li>Multiple independent boot entries.</li>
-                    <li>Custom entry labels and UI bindings.</li>
-                    <li>Root filesystem UUID support.</li>
-                    <li>Default entry selection.</li>
-                    <li>Configurable automatic boot countdown.</li>
+                    <li>Page Fault (#PF).</li>
+                    <li>Double Fault (#DF).</li>
+                    <li>Triple Fault.</li>
+                    <li>Unexpected processor reset.</li>
+                    <li>Black screen after kernel selection.</li>
+                    <li>Repeated automatic boot attempts.</li>
+                    <li>Early Linux kernel initialization failure.</li>
+                    <li>Unavailable EFI variables.</li>
                 </ul>
 
-                <h3>Native Linux boot</h3>
+                <h3>What changed</h3>
 
                 <ul>
-                    <li>Direct x86_64 Linux kernel handoff.</li>
-                    <li>Linux boot protocol capability evaluation.</li>
-                    <li>Multiple initrd images.</li>
-                    <li>Physical memory placement validation.</li>
-                    <li>Four-level and five-level paging support.</li>
-                    <li>UEFI to E820 memory map conversion.</li>
+                    <li>Implemented EFI Information Structure population.</li>
+                    <li>Added the EL64 EFI loader signature.</li>
+                    <li>Added EFI System Table address handoff.</li>
+                    <li>Preserved the original final EFI memory map.</li>
+                    <li>Preserved firmware descriptor sizes and versions.</li>
+                    <li>Added EFI System Table identity mapping.</li>
+                    <li>Added EFI Configuration Table identity mapping.</li>
+                    <li>Added EFI boot parameter validation.</li>
+                    <li>Added regression testing for 64-bit addresses.</li>
+                    <li>Restored EFI variable access in tested systems.</li>
                 </ul>
 
-                <h3>Storage and firmware</h3>
+                <h3>Regression testing</h3>
 
-                <ul>
-                    <li>Self-volume selection.</li>
-                    <li>Automatic boot file discovery.</li>
-                    <li>GPT partition selection through PARTUUID.</li>
-                    <li>Linux EFI stub execution.</li>
-                    <li>EFI application chainloading.</li>
-                </ul>
+                <p>
+                    QEMU with OVMF reproduced the original failure
+                    using simulated AMD SEV capability checks.
+                </p>
 
-                <h3>Runtime architecture</h3>
+                <p>
+                    CachyOS 7.3.9 and CachyOS 6.18.68 LTS reached
+                    initramfs and successfully accessed EFI variables
+                    after the fix.
+                </p>
 
-                <ul>
-                    <li>Modular native boot preparation.</li>
-                    <li>Dedicated configuration loading.</li>
-                    <li>Event-driven keyboard and countdown handling.</li>
-                    <li>Separate boot target dispatch.</li>
-                    <li>Structured runtime error handling.</li>
-                </ul>
+                <p>
+                    All 85 Rust unit tests passed.
+                </p>
+
+                <h3>Upgrade from v2.0.0</h3>
+
+                <p>
+                    Users of native Linux boot entries are encouraged
+                    to upgrade to version 2.1.0.
+                </p>
+
+                <p>
+                    Keep a working fallback boot entry, back up the
+                    installed executable and replace BOOTX64.EFI.
+                    Existing config.sios files remain compatible.
+                </p>
+
+                <div class="button-group">
+                    <a class="button button-secondary"
+                       href="docs/architecture.html#handoff">
+                        <span class="icon icon-book"></span>
+                        Technical explanation
+                    </a>
+
+                    <a class="button button-outline"
+                       href="docs/installation.html#upgrade">
+                        Upgrade instructions
+                    </a>
+                </div>
 
                 <h3>Verify downloaded files</h3>
 
                 <p>
                     Download BOOTX64.EFI, config.sios and SHA256SUMS
-                    into the same directory. Verify the files before
-                    installation.
+                    into the same directory.
                 </p>
 
                 <div class="code-block">
@@ -298,9 +341,16 @@
 
                 <p>
                     Confirm that both files report OK.
-                    A checksum verifies file integrity. Publisher
-                    authentication requires a trusted signature.
+                    A checksum verifies file integrity.
+                    Publisher authentication requires a trusted signature.
                 </p>
+
+                <h3>Verify EFI availability</h3>
+
+                <div class="code-block">
+                    <pre><code>cat /sys/firmware/efi/fw_platform_size
+sudo efibootmgr -v</code></pre>
+                </div>
             </section>
 
             <section class="release-history">
@@ -313,10 +363,8 @@
                     </p>
                 </div>
 
-                <a
-                    class="button button-outline"
-                    href="https://github.com/n3rz4s/sios-bootloader/releases"
-                >
+                <a class="button button-outline"
+                   href="https://github.com/n3rz4s/sios-bootloader/releases">
                     <span class="icon icon-github"></span>
                     All releases
                 </a>
