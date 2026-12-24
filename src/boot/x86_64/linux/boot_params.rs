@@ -232,6 +232,33 @@ impl BootParams {
         Ok(())
     }
 
+    pub fn set_efi_info(&mut self, info: &EfiBootInfo) -> Result<(), BootParamsError> {
+        if info.system_table.is_null()
+            || info.memory_map.is_null()
+            || info.memory_descriptor_size < 40
+            || info.memory_map_size == 0
+            || info.memory_map_size % info.memory_descriptor_size != 0
+        {
+            return Err(BootParamsError::InvalidEfiInfo);
+        }
+
+        let offset = EFI_INFO_OFFSET;
+
+        self.write_u32(offset, info.loader_signature);
+
+        self.write_u64_split(offset + 4, offset + 24, info.system_table.as_u64());
+
+        self.write_u32(offset + 8, info.memory_descriptor_size);
+
+        self.write_u32(offset + 12, info.memory_descriptor_version);
+
+        self.write_u64_split(offset + 16, offset + 28, info.memory_map.as_u64());
+
+        self.write_u32(offset + 20, info.memory_map_size);
+
+        Ok(())
+    }
+
     pub fn set_e820_entries(&mut self, entries: &[E820Entry]) -> Result<(), BootParamsError> {
         write_e820_entries(&mut self.bytes, entries)
     }
@@ -475,33 +502,7 @@ impl BootParamsBuilder {
     }
 
     pub fn set_efi_info(&mut self, info: &EfiBootInfo) -> Result<(), BootParamsError> {
-        if info.memory_descriptor_size == 0 {
-            return Err(BootParamsError::InvalidEfiInfo);
-        }
-
-        if info.memory_map_size != 0 && info.memory_map.is_null() {
-            return Err(BootParamsError::InvalidEfiInfo);
-        }
-
-        let offset = EFI_INFO_OFFSET;
-
-        self.params.write_u32(offset, info.loader_signature);
-
-        self.params
-            .write_u64_split(offset + 4, offset + 24, info.system_table.as_u64());
-
-        self.params
-            .write_u32(offset + 8, info.memory_descriptor_size);
-
-        self.params
-            .write_u32(offset + 12, info.memory_descriptor_version);
-
-        self.params
-            .write_u64_split(offset + 16, offset + 28, info.memory_map.as_u64());
-
-        self.params.write_u32(offset + 20, info.memory_map_size);
-
-        Ok(())
+        self.params.set_efi_info(info)
     }
 
     pub fn build(self) -> BootParams {
@@ -695,6 +696,51 @@ mod tests {
         assert_eq!(params.loader_id(), 0xFF,);
 
         assert_eq!(params.sentinel(), 0,);
+    }
+
+    #[test]
+    fn final_efi_info_preserves_64_bit_addresses_and_descriptor_stride() {
+        let image = make_kernel();
+
+        let header = SetupHeader::parse(&image).unwrap();
+
+        let mut params = BootParamsBuilder::new(&image, &header).unwrap().build();
+
+        let info = EfiBootInfo::new(
+            u32::from_le_bytes(*b"EL64"),
+            PhysicalAddress::new(0x1_1234_5000),
+            PhysicalAddress::new(0x2_abcd_0000),
+            144,
+            48,
+            1,
+        );
+
+        params.set_efi_info(&info).unwrap();
+
+        let bytes = params.as_bytes();
+
+        assert_eq!(&bytes[0x1c0..0x1c4], b"EL64",);
+
+        for (i, value) in [0x1234_5000, 48, 1, 0xabcd_0000, 144, 1, 2]
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(read_u32(bytes, 0x1c4 + i * 4), *value,);
+        }
+
+        let before = params.clone();
+
+        for (size, stride) in [(0, 48), (144, 0), (143, 48), (64, 32)] {
+            let bad = EfiBootInfo {
+                memory_map_size: size,
+                memory_descriptor_size: stride,
+                ..info
+            };
+
+            assert!(params.set_efi_info(&bad).is_err());
+
+            assert_eq!(params.as_bytes(), before.as_bytes(),);
+        }
     }
 
     #[test]

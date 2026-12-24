@@ -155,6 +155,39 @@ pub(super) fn __sios_x86_64_build(
         PageTableFlags::EMPTY,
     )?;
 
+    let st = uefi::table::system_table_raw()
+        .ok_or_else(|| RuntimeError::invalid("Missing EFI system table"))?;
+
+    let st_size = unsafe { core::mem::size_of_val(st.as_ref()) };
+
+    __sios_x86_64_identity_map(
+        &mut builder,
+        &mut tables,
+        "EFI System Table",
+        super::prepare::__sios_x86_64_aligned_range(
+            PhysicalAddress::new(st.as_ptr() as u64),
+            st_size as u64,
+        )?,
+        PageTableFlags::EMPTY,
+    )?;
+
+    let (address, length) = uefi::system::with_config_table(|entries| {
+        (
+            entries.as_ptr() as u64,
+            core::mem::size_of_val(entries) as u64,
+        )
+    });
+
+    if length != 0 {
+        __sios_x86_64_identity_map(
+            &mut builder,
+            &mut tables,
+            "EFI Configuration Table",
+            super::prepare::__sios_x86_64_aligned_range(PhysicalAddress::new(address), length)?,
+            PageTableFlags::EMPTY,
+        )?;
+    }
+
     let cr3 = builder.root_address();
 
     Ok((tables, cr3))

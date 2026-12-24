@@ -2,7 +2,7 @@ use core::{fmt, mem::ManuallyDrop};
 
 use uefi::mem::memory_map::MemoryMap;
 
-use crate::boot::{BootParams, PhysicalAddress};
+use crate::boot::{BootParams, EfiBootInfo, PhysicalAddress};
 
 use crate::boot::x86_64::{
     cpu,
@@ -48,9 +48,15 @@ pub(super) fn __sios_x86_64_commit(prepared: PreparedHandoff, maps: FinalMaps) -
 
     serial::write_line(format_args!("[HANDOFF] ExitBootServices",));
 
+    let Some(system_table) = uefi::table::system_table_raw() else {
+        __sios_x86_64_fatal(format_args!("[FATAL] Missing EFI system table",));
+    };
+
+    let system_table = system_table.as_ptr() as u64;
+
     let final_map = ManuallyDrop::new(unsafe { firmware::__sios_uefi_exit_boot_services() });
 
-    serial::write_line(format_args!("[HANDOFF] Firmware services terminated",));
+    serial::write_line(format_args!("[HANDOFF] Boot services terminated",));
 
     let prepared = &mut *prepared;
 
@@ -63,6 +69,40 @@ pub(super) fn __sios_x86_64_commit(prepared: PreparedHandoff, maps: FinalMaps) -
     if let Err(error) = validate::__sios_x86_64_validate_final_map(&maps.firmware, prepared) {
         __sios_x86_64_fatal(format_args!("[FATAL] Handoff validation: {}", error,));
     }
+
+    let meta = final_map.meta();
+
+    let map_addr = final_map.buffer().as_ptr() as u64;
+
+    let (Ok(size), Ok(stride)) = (u32::try_from(meta.map_size), u32::try_from(meta.desc_size))
+    else {
+        __sios_x86_64_fatal(format_args!("[FATAL] EFI map exceeds Linux ABI limits",));
+    };
+
+    if meta.map_size > final_map.buffer().len()
+        || !maps.firmware.covers_range(map_addr, size as u64)
+        || !maps.firmware.covers_range(system_table, 1)
+    {
+        __sios_x86_64_fatal(format_args!("[FATAL] Invalid EFI handoff range",));
+    }
+
+    let info = EfiBootInfo::new(
+        u32::from_le_bytes(*b"EL64"),
+        PhysicalAddress::new(system_table),
+        PhysicalAddress::new(map_addr),
+        size,
+        stride,
+        meta.desc_version,
+    );
+
+    if let Err(error) = prepared.params.set_efi_info(&info) {
+        __sios_x86_64_fatal(format_args!("[FATAL] EFI info: {:?}", error,));
+    }
+
+    serial::write_line(format_args!(
+        "[HANDOFF] EL64 systab={:#x} map={:#x} size={} stride={} version={}",
+        system_table, map_addr, size, stride, meta.desc_version,
+    ));
 
     if let Err(error) = maps
         .e820

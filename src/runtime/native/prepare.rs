@@ -16,7 +16,7 @@ fn __sios_uefi_soft_reserve(command_line: &str) -> bool {
         .any(|options| options.split(',').any(|option| option == "nosoftreserve"))
 }
 
-fn __sios_x86_64_aligned_range(
+pub(super) fn __sios_x86_64_aligned_range(
     address: PhysicalAddress,
     length: u64,
 ) -> RuntimeResult<MappedRange> {
