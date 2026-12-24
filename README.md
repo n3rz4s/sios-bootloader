@@ -6,10 +6,10 @@
     >
 </p>
 
-<h1 align="center">SIOS Bootloader v2.0.0</h1>
+<h1 align="center">SIOS Bootloader v2.1.0</h1>
 
 <p align="center">
-    <strong>Official Stable Release</strong>
+    <strong>Critical EFI Handoff Fix</strong>
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-    <img src="https://img.shields.io/badge/Version-2.0.0-a78bfa?style=for-the-badge" alt="Version">
+    <img src="https://img.shields.io/badge/Version-2.1.0-a78bfa?style=for-the-badge" alt="Version">
     <img src="https://img.shields.io/badge/Release-Stable-83ddb1?style=for-the-badge" alt="Release">
     <img src="https://img.shields.io/badge/Rust-2024-e78a4e?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
     <img src="https://img.shields.io/badge/Architecture-x86__64-8973de?style=for-the-badge" alt="Architecture">
@@ -64,8 +64,8 @@
 </p>
 
 <p align="center">
-    <a href="https://github.com/n3rz4s/sios-bootloader/releases/tag/v2.0.0">
-        <img src="https://img.shields.io/badge/Download-SIOS_Bootloader_v2.0.0-8957e5?style=for-the-badge&logo=github&logoColor=white" alt="Download SIOS Bootloader">
+    <a href="https://github.com/n3rz4s/sios-bootloader/releases/tag/v2.1.0">
+        <img src="https://img.shields.io/badge/Download-SIOS_Bootloader_v2.1.0-8957e5?style=for-the-badge&logo=github&logoColor=white" alt="Download SIOS Bootloader">
     </a>
 </p>
 
@@ -92,51 +92,49 @@ Its modular architecture separates firmware interaction, boot management,
 configuration parsing, graphical rendering, memory management and
 architecture-specific execution.
 
-## Official Release — v2.0.0
+## v2.1.0 — Critical EFI handoff fix
 
-**SIOS Bootloader v2.0.0 marks the official stable release of the project.**
+**Users of native Linux entries should upgrade to v2.1.0.** Keep your
+existing `config.sios` and a working fallback boot entry. Verify the
+release files, back up the installed executable and replace only
+`BOOTX64.EFI`.
 
-Version 2.0.0 brings together the core subsystems developed throughout
-the previous milestones, delivering an independently configurable
-boot environment for x86_64 UEFI systems.
+### Missing EFI variables in v2.0.0
 
-This release introduces an external declarative configuration system,
-a redesigned runtime architecture, automatic boot support and extended
-Linux boot protocol compatibility handling.
+SIOS passed an E820 memory map but left `boot_params.efi_info` empty.
+Linux could reach the desktop without exposing `/sys/firmware/efi`.
+In that state, `efibootmgr` could not read or change boot entries.
+The entries remained in firmware.
 
-Operating systems, boot parameters and storage selectors can now be
-configured without modifying or recompiling the bootloader.
+### Early reset in an intermediate development build
 
-### Release highlights
+After SIOS started passing EFI pointers, the Linux decompressor could
+read the EFI System Table during AMD SEV detection while still using
+the SIOS page tables. The required page was missing. In QEMU a page
+fault escalated to a double fault and then a triple fault. Automatic
+boot could repeat the reset before Linux displayed an error.
 
-- Native x86_64 Linux kernel handoff.
-- Declarative boot configuration through `config.sios`.
-- Multiple independent operating system entries.
-- Configurable automatic boot countdown.
-- Root filesystem UUID support.
-- Advanced storage selection.
-- GPT partition UUID resolution.
-- Linux boot protocol capability evaluation.
-- Backward and forward compatibility mechanisms.
-- EFI application chainloading.
-- Linux EFI stub support.
-- Physical memory management.
-- Four-level and five-level paging infrastructure.
-- Custom graphical rendering and UI engine.
-- Redesigned modular runtime architecture.
+### How v2.1.0 fixes both issues
 
-Version 2.0.0 establishes the foundation for future development
-of the SIOS boot environment, including extended graphical customization,
-configuration capabilities and platform support.
+SIOS passes the `EL64` signature, EFI System Table address and final
+EFI memory map. Its transition page tables now identity-map both the
+system table and the configuration table array. These changes apply
+to the native Linux path (`type: linux`).
+
+After booting through SIOS, run `cat /sys/firmware/efi/fw_platform_size`
+and `sudo efibootmgr -v`. On x86_64 UEFI with EFI variables enabled,
+expect `64` and the firmware boot entries.
+
+[Release notes](RELEASE-v2.1.0.md) · [Upgrade guide](https://n3rz4s.github.io/sios-bootloader/docs/installation.html#upgrade)
 
 ## Quick Access
 
 | Resource | Link |
 |---|---|
 | Official website | [SIOS Bootloader](https://n3rz4s.github.io/sios-bootloader/) |
-| Stable release | [v2.0.0](https://github.com/n3rz4s/sios-bootloader/releases/tag/v2.0.0) |
-| Download EFI executable | [BOOTX64.EFI](https://github.com/n3rz4s/sios-bootloader/releases/download/v2.0.0/BOOTX64.EFI) |
-| Example configuration | [config.sios](https://github.com/n3rz4s/sios-bootloader/releases/download/v2.0.0/config.sios) |
+| Stable release | [v2.1.0](https://github.com/n3rz4s/sios-bootloader/releases/tag/v2.1.0) |
+| Download EFI executable | [BOOTX64.EFI](https://github.com/n3rz4s/sios-bootloader/releases/download/v2.1.0/BOOTX64.EFI) |
+| Example configuration | [config.sios](https://github.com/n3rz4s/sios-bootloader/releases/download/v2.1.0/config.sios) |
 | Documentation | [Getting started](https://n3rz4s.github.io/sios-bootloader/docs/) |
 | Installation | [Installation guide](https://n3rz4s.github.io/sios-bootloader/docs/installation.html) |
 | Configuration | [Configuration reference](https://n3rz4s.github.io/sios-bootloader/docs/configuration.html) |
@@ -378,7 +376,7 @@ adjust the installation paths accordingly.
 ### 1. Download the release
 
 Download the required files from the
-[official release page](https://github.com/n3rz4s/sios-bootloader/releases/tag/v2.0.0).
+[official release page](https://github.com/n3rz4s/sios-bootloader/releases/tag/v2.1.0).
 
 | File | Description |
 |---|---|
@@ -392,11 +390,11 @@ Alternatively, download the release files through the terminal.
 mkdir -p sios-release
 cd sios-release
 
-curl -fLO https://github.com/n3rz4s/sios-bootloader/releases/download/v2.0.0/BOOTX64.EFI
+curl -fLO https://github.com/n3rz4s/sios-bootloader/releases/download/v2.1.0/BOOTX64.EFI
 
-curl -fLO https://github.com/n3rz4s/sios-bootloader/releases/download/v2.0.0/config.sios
+curl -fLO https://github.com/n3rz4s/sios-bootloader/releases/download/v2.1.0/config.sios
 
-curl -fLO https://github.com/n3rz4s/sios-bootloader/releases/download/v2.0.0/SHA256SUMS
+curl -fLO https://github.com/n3rz4s/sios-bootloader/releases/download/v2.1.0/SHA256SUMS
 ```
 
 ### 2. Verify downloaded files
@@ -1330,7 +1328,7 @@ cd sios-bootloader
 ### Select the stable release
 
 ```bash
-git switch --detach v2.0.0
+git switch --detach v2.1.0
 ```
 
 ### Install the UEFI target
@@ -1719,9 +1717,9 @@ See the [LICENSE](LICENSE) file for the complete license text.
 </p>
 
 <p align="center">
-    <strong>SIOS Bootloader v2.0.0</strong>
+    <strong>SIOS Bootloader v2.1.0</strong>
     <br>
-    Official Stable Release
+    Critical EFI Handoff Fix
 </p>
 
 <p align="center">
