@@ -1,69 +1,133 @@
-use super::Color;
+use alloc::vec::Vec;
 
 use uefi::{
-    Result, Status,
-    proto::console::gop::{FrameBuffer as UefiFrameBuffer, GraphicsOutput, PixelFormat},
+    Result,
+    Status,
+
+    proto::console::gop::{
+        BltPixel,
+        GraphicsOutput,
+        PixelFormat,
+    },
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PixelOrder {
-    Rgb,
-    Bgr,
+use super::{
+    Color,
+    gop::Direct,
+};
+
+pub(super) trait Blit {
+    fn __sios_blt(
+        &mut self,
+        pixels: &mut [BltPixel],
+        width: usize,
+        height: usize,
+    ) -> Result;
 }
 
-pub struct FrameBuffer<'gop> {
-    buffer: UefiFrameBuffer<'gop>,
+enum Surface<'a> {
+    Direct(Direct<'a>),
+
+    Buffered {
+        output: &'a mut dyn Blit,
+
+        pixels: Vec<BltPixel>,
+    },
+}
+
+pub struct FrameBuffer<'a> {
+    surface: Surface<'a>,
 
     width: usize,
     height: usize,
     stride: usize,
-
-    pixel_order: PixelOrder,
 }
 
-impl<'gop> FrameBuffer<'gop> {
-    pub fn new(gop: &'gop mut GraphicsOutput) -> Result<Self> {
-        let mode_info = gop.current_mode_info();
+impl<'a> FrameBuffer<'a> {
+    pub fn new(
+        gop: &'a mut GraphicsOutput,
+    ) -> Result<Self> {
+        let info = gop.current_mode_info();
 
-        let (width, height) = mode_info.resolution();
-        let stride = mode_info.stride();
-
-        if width == 0 || height == 0 || stride < width {
-            return Err(Status::BAD_BUFFER_SIZE.into());
+        if matches!(
+            info.pixel_format(),
+            PixelFormat::BltOnly | PixelFormat::Bitmask
+        ) {
+            return Self::buffered(
+                gop,
+                info.resolution(),
+            );
         }
 
-        let pixel_order = match mode_info.pixel_format() {
-            PixelFormat::Rgb => PixelOrder::Rgb,
-            PixelFormat::Bgr => PixelOrder::Bgr,
-
-            PixelFormat::Bitmask | PixelFormat::BltOnly => {
-                return Err(Status::UNSUPPORTED.into());
-            }
-        };
-
-        let buffer = gop.frame_buffer();
-
-        let required_size = match stride
-            .checked_mul(height)
-            .and_then(|pixels| pixels.checked_mul(4))
-        {
-            Some(size) => size,
-            None => return Err(Status::BAD_BUFFER_SIZE.into()),
-        };
-
-        if buffer.size() < required_size {
-            return Err(Status::BAD_BUFFER_SIZE.into());
-        }
+        let direct = Direct::__sios_gop_open(gop)?;
 
         Ok(Self {
-            buffer,
+            width: direct.width(),
+            height: direct.height(),
+            stride: direct.stride(),
 
+            surface: Surface::Direct(direct),
+        })
+    }
+
+    pub(crate) fn __sios_uga_open(
+        output: &'a mut super::uga::UgaDraw,
+    ) -> Result<Self> {
+        let dimensions = output.__sios_uga_mode()?;
+
+        Self::buffered(output, dimensions)
+    }
+
+    fn buffered(
+        output: &'a mut dyn Blit,
+        (width, height): (usize, usize),
+    ) -> Result<Self> {
+        let count = width
+            .checked_mul(height)
+            .filter(|&count| {
+                count > 0 && count <= 8192 * 4320
+            })
+            .ok_or(Status::BAD_BUFFER_SIZE)?;
+
+        let mut pixels = Vec::new();
+
+        pixels
+            .try_reserve_exact(count)
+            .map_err(|_| Status::OUT_OF_RESOURCES)?;
+
+        pixels.resize(
+            count,
+            BltPixel::new(0, 0, 0),
+        );
+
+        Ok(Self {
             width,
             height,
-            stride,
 
-            pixel_order,
+            stride: width,
+
+            surface: Surface::Buffered {
+                output,
+                pixels,
+            },
         })
+    }
+
+    pub fn present(&mut self) -> Result {
+        match &mut self.surface {
+            Surface::Direct(_) => Ok(()),
+
+            Surface::Buffered {
+                output,
+                pixels,
+            } => {
+                output.__sios_blt(
+                    pixels,
+                    self.width,
+                    self.height,
+                )
+            }
+        }
     }
 
     pub const fn width(&self) -> usize {
@@ -78,97 +142,124 @@ impl<'gop> FrameBuffer<'gop> {
         self.stride
     }
 
-    fn pixel_offset(&self, x: usize, y: usize) -> Option<usize> {
-        if x >= self.width || y >= self.height {
-            return None;
-        }
-
-        let pixel_index = y.checked_mul(self.stride)?.checked_add(x)?;
-
-        let offset = pixel_index.checked_mul(4)?;
-        let end = offset.checked_add(4)?;
-
-        if end > self.buffer.size() {
-            return None;
-        }
-
-        Some(offset)
-    }
-
-    #[inline(always)]
-    fn write_pixel_at(&mut self, offset: usize, color: Color) {
-        unsafe {
-            match self.pixel_order {
-                PixelOrder::Rgb => {
-                    self.buffer.write_byte(offset, color.r);
-                    self.buffer.write_byte(offset + 1, color.g);
-                    self.buffer.write_byte(offset + 2, color.b);
-                }
-
-                PixelOrder::Bgr => {
-                    self.buffer.write_byte(offset, color.b);
-                    self.buffer.write_byte(offset + 1, color.g);
-                    self.buffer.write_byte(offset + 2, color.r);
-                }
+    pub fn put_pixel(
+        &mut self,
+        x: usize,
+        y: usize,
+        color: Color,
+    ) -> bool {
+        match &mut self.surface {
+            Surface::Direct(framebuffer) => {
+                framebuffer.put_pixel(x, y, color)
             }
 
-            self.buffer.write_byte(offset + 3, 0);
+            Surface::Buffered {
+                pixels,
+                ..
+            } => {
+                if x >= self.width || y >= self.height {
+                    return false;
+                }
+
+                pixels[y * self.width + x] =
+                    BltPixel::new(
+                        color.r,
+                        color.g,
+                        color.b,
+                    );
+
+                true
+            }
         }
     }
 
-    pub fn put_pixel(&mut self, x: usize, y: usize, color: Color) -> bool {
-        let Some(offset) = self.pixel_offset(x, y) else {
-            return false;
-        };
+    pub fn get_pixel(
+        &self,
+        x: usize,
+        y: usize,
+    ) -> Option<Color> {
+        match &self.surface {
+            Surface::Direct(framebuffer) => {
+                framebuffer.get_pixel(x, y)
+            }
 
-        self.write_pixel_at(offset, color);
+            Surface::Buffered {
+                pixels,
+                ..
+            } => {
+                if x >= self.width || y >= self.height {
+                    return None;
+                }
 
-        true
-    }
+                let pixel = pixels[y * self.width + x];
 
-    pub fn get_pixel(&self, x: usize, y: usize) -> Option<Color> {
-        let offset = self.pixel_offset(x, y)?;
-
-        let (r, g, b) = match self.pixel_order {
-            PixelOrder::Rgb => (
-                unsafe { self.buffer.read_byte(offset) },
-                unsafe { self.buffer.read_byte(offset + 1) },
-                unsafe { self.buffer.read_byte(offset + 2) },
-            ),
-
-            PixelOrder::Bgr => (
-                unsafe { self.buffer.read_byte(offset + 2) },
-                unsafe { self.buffer.read_byte(offset + 1) },
-                unsafe { self.buffer.read_byte(offset) },
-            ),
-        };
-
-        Some(Color::rgb(r, g, b))
+                Some(Color::rgb(
+                    pixel.red,
+                    pixel.green,
+                    pixel.blue,
+                ))
+            }
+        }
     }
 
     pub fn clear(&mut self, color: Color) {
-        self.fill_rect(0, 0, self.width, self.height, color);
+        self.fill_rect(
+            0,
+            0,
+            self.width,
+            self.height,
+            color,
+        );
     }
 
-    pub fn fill_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: Color) {
-        let start_x = x.min(self.width);
-        let start_y = y.min(self.height);
+    pub fn fill_rect(
+        &mut self,
+        x: usize,
+        y: usize,
 
-        let end_x = x.saturating_add(width).min(self.width);
-        let end_y = y.saturating_add(height).min(self.height);
+        width: usize,
+        height: usize,
 
-        if start_x >= end_x || start_y >= end_y {
-            return;
-        }
+        color: Color,
+    ) {
+        match &mut self.surface {
+            Surface::Direct(framebuffer) => {
+                framebuffer.fill_rect(
+                    x,
+                    y,
+                    width,
+                    height,
+                    color,
+                );
+            }
 
-        for py in start_y..end_y {
-            let row_start = (py * self.stride + start_x) * 4;
+            Surface::Buffered {
+                pixels,
+                ..
+            } => {
+                if x >= self.width || y >= self.height {
+                    return;
+                }
 
-            let mut offset = row_start;
+                let right = x
+                    .saturating_add(width)
+                    .min(self.width);
 
-            for _ in start_x..end_x {
-                self.write_pixel_at(offset, color);
-                offset += 4;
+                let bottom = y
+                    .saturating_add(height)
+                    .min(self.height);
+
+                for row in y..bottom {
+                    let start = row * self.width;
+
+                    pixels[start + x..start + right].fill(
+                        BltPixel::new(
+                            color.r,
+                            color.g,
+                            color.b,
+                        ),
+                    );
+                }
             }
         }
     }

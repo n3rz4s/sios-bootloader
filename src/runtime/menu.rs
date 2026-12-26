@@ -269,94 +269,263 @@ impl MenuPage {
     }
 }
 
-pub(super) fn run(
-    manager: &mut BootManager,
+
+fn draw_graphics(
+    framebuffer: &mut FrameBuffer<'_>,
+
+    page: &mut Option<MenuPage>,
+
+    manager: &BootManager,
     storage: &StorageManager,
-    mut timeout: u16,
-    mut message: &str,
+
+    old: Option<usize>,
+    footer: &str,
 ) -> RuntimeResult<()> {
-    let mut gop = firmware::open_graphics_output()
-        .map_err(|error| RuntimeError::new("Cannot open GOP", error.status()))?;
+    {
+        let mut renderer = Renderer::new(framebuffer);
 
-    let mut framebuffer = FrameBuffer::new(&mut gop)
-        .map_err(|error| RuntimeError::new("Cannot initialize framebuffer", error.status()))?;
+        let (width, height) = renderer.dimensions();
 
-    let mut renderer = Renderer::new(&mut framebuffer);
+        let viewport = Rect::new(
+            (width / 8) as i32,
+            (height / 8) as i32,
 
-    let (width, height) = renderer.dimensions();
+            width - width / 4,
+            height - height / 4,
+        );
 
-    let viewport = Rect::new(
-        (width / 8) as i32,
-        (height / 8) as i32,
-        width - width / 4,
-        height - height / 4,
-    );
+        let rebuild = match (page.as_mut(), old) {
+            (None, _) => true,
 
-    let mut countdown = CountdownText::new();
+            (Some(page), Some(index)) => {
+                !page.update_selection(
+                    &mut renderer,
+                    index,
+                    manager.selected_index(),
+                )?
+            }
 
-    loop {
-        let mut page = MenuPage::build(manager, storage, viewport)
-            .ok_or_else(|| RuntimeError::aborted("Cannot construct boot menu"))?;
+            _ => false,
+        };
 
-        page.render(&mut renderer)?;
+        if rebuild {
+            *page = None;
 
-        if timeout != 0 {
-            let text = countdown.render(manager.timeout_panel(), timeout)?;
-
-            page.countdown(&mut renderer, text)?;
-        } else if !message.is_empty() {
-            page.footer(&mut renderer, message)?;
-        }
-
-        message = "";
-
-        loop {
-            let event = events::__sios_uefi_wait(timeout, |remaining| {
-                let text = countdown.render(manager.timeout_panel(), remaining)?;
-
-                page.countdown(&mut renderer, text)
+            let new_page = MenuPage::build(
+                manager,
+                storage,
+                viewport,
+            )
+            .ok_or_else(|| {
+                RuntimeError::aborted(
+                    "Cannot construct boot menu",
+                )
             })?;
 
-            match event {
-                BootEvent::Expired => {
-                    crate::boot::x86_64::serial::write_line(format_args!(
+            new_page.render(&mut renderer)?;
+
+            *page = Some(new_page);
+        }
+
+        if let Some(page) = page {
+            page.countdown(
+                &mut renderer,
+                footer,
+            )?;
+        }
+    }
+
+    framebuffer
+        .present()
+        .map_err(|error| {
+            RuntimeError::new(
+                "Display update failed",
+                error.status(),
+            )
+        })
+}
+
+fn interact(
+    manager: &mut BootManager,
+
+    timeout: &mut u16,
+    message: &mut &str,
+
+    mut draw: impl FnMut(
+        &BootManager,
+        Option<usize>,
+        &str,
+    ) -> RuntimeResult<()>,
+) -> RuntimeResult<()> {
+    let mut countdown = CountdownText::new();
+
+    let mut old = None;
+
+    loop {
+        let footer = if *timeout != 0 {
+            countdown.render(
+                manager.timeout_panel(),
+                *timeout,
+            )?
+        } else if !message.is_empty() {
+            *message
+        } else {
+            NAVIGATION
+        };
+
+        draw(
+            manager,
+            old,
+            footer,
+        )?;
+
+        let event = events::__sios_uefi_wait(
+            *timeout,
+
+            |remaining| {
+                *timeout = remaining;
+
+                draw(
+                    manager,
+
+                    None,
+
+                    countdown.render(
+                        manager.timeout_panel(),
+                        remaining,
+                    )?,
+                )
+            },
+        )?;
+
+        match event {
+            BootEvent::Expired => {
+                crate::boot::x86_64::serial::write_line(
+                    format_args!(
                         "[BOOT] Autoboot entry ID={}",
                         manager.selected_entry().id().value(),
-                    ));
+                    ),
+                );
 
-                    return Ok(());
-                }
+                return Ok(());
+            }
 
-                BootEvent::Input(InputEvent::Confirm) => {
-                    return Ok(());
-                }
+            BootEvent::Input(InputEvent::Confirm) => {
+                return Ok(());
+            }
 
-                BootEvent::Input(input) => {
-                    timeout = 0;
+            BootEvent::Input(input) => {
+                *timeout = 0;
 
-                    let old = manager.selected_index();
+                *message = "";
 
-                    match input {
-                        InputEvent::Up => {
-                            manager.select_previous();
-                        }
+                old = Some(manager.selected_index());
 
-                        InputEvent::Down => {
-                            manager.select_next();
-                        }
-
-                        InputEvent::Cancel => {}
-
-                        InputEvent::Confirm => {
-                            return Ok(());
-                        }
+                match input {
+                    InputEvent::Up => {
+                        manager.select_previous();
                     }
 
-                    if !page.update_selection(&mut renderer, old, manager.selected_index())? {
-                        break;
+                    InputEvent::Down => {
+                        manager.select_next();
+                    }
+
+                    InputEvent::Cancel => {}
+
+                    InputEvent::Confirm => {
+                        return Ok(());
                     }
                 }
             }
         }
     }
+}
+
+pub(super) fn run(
+    manager: &mut BootManager,
+    storage: &StorageManager,
+
+    mut timeout: u16,
+    mut message: &str,
+) -> RuntimeResult<()> {
+    let result = firmware::with_graphics(
+        |framebuffer| {
+            let mut page = None;
+
+            let mut failed = false;
+
+            let result = interact(
+                manager,
+
+                &mut timeout,
+                &mut message,
+
+                |manager, old, footer| {
+                    let result = draw_graphics(
+                        framebuffer,
+
+                        &mut page,
+
+                        manager,
+                        storage,
+
+                        old,
+                        footer,
+                    );
+
+                    if let Err(error) = &result {
+                        crate::boot::x86_64::serial::write_line(
+                            format_args!(
+                                "[VIDEO] {}",
+                                error,
+                            ),
+                        );
+
+                        failed = true;
+                    }
+
+                    result
+                },
+            );
+
+            if failed {
+                None
+            } else {
+                Some(result)
+            }
+        },
+    );
+
+    if let Some(result) = result {
+        return result;
+    }
+
+    crate::boot::x86_64::serial::write_line(
+        format_args!("[VIDEO] TUI"),
+    );
+
+    super::tui::with_panel(|| {
+        let mut first_frame = true;
+
+        interact(
+            manager,
+
+            &mut timeout,
+            &mut message,
+
+            |manager, _, footer| {
+                let result = super::tui::draw(
+                    manager,
+
+                    footer,
+
+                    first_frame,
+                );
+
+                first_frame = false;
+
+                result
+            },
+        )
+    })
 }

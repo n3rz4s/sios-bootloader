@@ -1,7 +1,13 @@
 [package]
 name = "sios-bootloader"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2024"
+authors = ["n3rz4s"]
+description = "An independent open-source x86_64 UEFI bootloader written in Rust"
+license-file = "LICENSE"
+keywords = ["bootloader", "uefi", "linux", "firmware", "x86_64"]
+categories = ["no-std", "embedded"]
+publish = false
 
 [dependencies]
 

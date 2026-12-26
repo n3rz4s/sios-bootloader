@@ -6,6 +6,7 @@ mod error;
 mod events;
 mod menu;
 mod native;
+mod tui;
 
 use core::convert::Infallible;
 

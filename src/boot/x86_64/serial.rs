@@ -33,3 +33,11 @@ pub(crate) fn write_line(args: fmt::Arguments<'_>) {
     let _ = writer.write_fmt(args);
     let _ = writer.write_str("\r\n");
 }
+
+pub(crate) fn __sios_x86_64_serial_write(
+    text: &str,
+) {
+    let mut writer = SerialWriter;
+
+    let _ = writer.write_str(text);
+}
